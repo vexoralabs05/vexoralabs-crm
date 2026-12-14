@@ -19,11 +19,15 @@ import AnalyticsView from './components/AnalyticsView'
 import ActivityLogView from './components/ActivityLogView'
 import SettingsView from './components/SettingsView'
 import CanvaCustomersView from './components/CanvaCustomersView'
+import AdminManagementView from './components/AdminManagementView'
+import './admin-management.css'
 
 type Profile = { display_name: string; role: string; is_active: boolean }
 type Product = Tables<'products'>
 type Price = Tables<'product_prices'>
-type Section = 'Overview' | 'Sales & Orders' | 'Customers' | 'Products' | 'VPN Subscriptions' | 'Finance' | 'Expenses' | 'Analytics' | 'Activity Log' | 'Settings' | 'Canva Customers'
+type Section = 'Overview' | 'Sales & Orders' | 'Customers' | 'Products' | 'VPN Subscriptions' | 'Finance' | 'Expenses' | 'Analytics' | 'Activity Log' | 'Settings' | 'Canva Customers' | 'Admin Management'
+type PermissionMap = Record<string, Record<string, boolean>>
+const SECTION_MODULE: Partial<Record<Section, string>> = { 'Overview': 'dashboard', 'Sales & Orders': 'sales_orders', 'Customers': 'customers', 'Canva Customers': 'canva_customers', 'Products': 'products', 'VPN Subscriptions': 'vpn_subscriptions', 'Finance': 'finance', 'Expenses': 'expenses', 'Analytics': 'analytics', 'Activity Log': 'activity_logs' }
 
 const CEO_EMAILS = ['shenolperera5@gmail.com', 'thenulvidusitha10@gmail.com']
 const navigation: { label: Section; icon: typeof LayoutDashboard; group: string }[] = [
@@ -38,6 +42,7 @@ const navigation: { label: Section; icon: typeof LayoutDashboard; group: string 
   { label: 'Analytics', icon: ChartNoAxesCombined, group: 'INSIGHTS' },
   { label: 'Activity Log', icon: Activity, group: 'SYSTEM' },
   { label: 'Settings', icon: Settings, group: 'SYSTEM' },
+  { label: 'Admin Management', icon: ShieldCheck, group: 'SYSTEM' },
 ]
 
 const money = (value: number) => new Intl.NumberFormat('en-LK', {
@@ -75,6 +80,7 @@ function Login({ onLogin }: { onLogin: (email: string, password: string) => Prom
 function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
+  const [adminPermissions, setAdminPermissions] = useState<PermissionMap>({})
   const [authReady, setAuthReady] = useState(false)
   const [authError, setAuthError] = useState('')
   const [section, setSection] = useState<Section>('Overview')
@@ -99,6 +105,13 @@ function App() {
       await supabase.auth.signOut()
       setProfile(null)
       throw new Error('This account is not enabled for the VEXORA LABS workspace. Contact an existing CEO admin.')
+    }
+    if (data.role === 'ADMIN') {
+      const { data: accessData, error: accessError } = await supabase.functions.invoke('manage-admin', { body: { action: 'my_permissions' } })
+      if (accessError || accessData?.error) throw new Error(accessError?.message ?? accessData?.error ?? 'Unable to load administrator permissions')
+      setAdminPermissions(accessData?.permissions ?? {})
+    } else {
+      setAdminPermissions({})
     }
     setProfile(data)
   }, [])
@@ -155,10 +168,16 @@ function App() {
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     return error?.message ?? null
   }
-  const signOut = async () => { await supabase.auth.signOut(); setSession(null); setProfile(null) }
+  const signOut = async () => { await supabase.auth.signOut(); setSession(null); setProfile(null); setAdminPermissions({}) }
 
   const isCEO = profile?.role === 'CEO' && CEO_EMAILS.includes((session?.user.email ?? '').toLowerCase())
-  const visibleNavigation = navigation.filter(item => isCEO || !['Finance', 'Expenses', 'Analytics', 'Settings'].includes(item.label))
+  const visibleNavigation = navigation.filter(item => {
+    if (isCEO) return true
+    const moduleName = SECTION_MODULE[item.label]
+    return Boolean(moduleName && adminPermissions[moduleName]?.view === true)
+  })
+  const canCreateProduct = isCEO || adminPermissions.products?.create === true
+  const canUpdateProduct = isCEO || adminPermissions.products?.update === true
   const filteredProducts = useMemo(() => products.filter(product =>
     (product.name + ' ' + product.sku + ' ' + product.division).toLowerCase().includes(search.toLowerCase())
   ), [products, search])
@@ -185,7 +204,7 @@ function App() {
       <header className="topbar"><div className="top-left"><button className="icon-btn mobile-menu" onClick={() => setMobileNav(true)}><Menu size={20}/></button><div className="crumb">Workspace <span>/</span> {section}</div></div><div className="top-actions"><div className="live-status"><i/> LIVE DATA</div><button className="icon-btn" title="Notifications"><Bell size={18}/></button><div className="top-avatar">{profile.display_name.slice(0,1).toUpperCase()}</div></div></header>
       <div className="page-content">
         {section === 'Overview' && <Dashboard revenue={revenue} expenses={expenses} customers={customers} subscriptions={subscriptions} salesCount={salesCount} loading={loading} month={selectedMonth} onMonthChange={setSelectedMonth} onRefresh={loadWorkspace} />}
-        {section === 'Products' && <section className="content-section"><div className="page-heading"><div><p className="eyebrow">CATALOGUE MANAGEMENT</p><h1>Products</h1><p className="muted">Manage your services, packages and selling prices.</p></div>{isCEO && <button className="primary-btn" onClick={() => { setEditingProduct(null); setShowProduct(true) }}><Plus size={17}/> Add product</button>}</div><div className="toolbar"><div className="search-box"><Search size={16}/><input placeholder="Search products…" value={search} onChange={e => setSearch(e.target.value)}/></div><span className="muted small-text">{products.length} products</span></div><div className="table-card"><table><thead><tr><th>PRODUCT</th><th>DIVISION</th><th>COST</th><th>SELLING PRICES</th><th>STATUS</th>{isCEO && <th>ACTIONS</th>}</tr></thead><tbody>{filteredProducts.map(product => <tr key={product.id}><td><div className="product-name"><div className="table-icon"><Box size={16}/></div><div><b>{product.name}</b><small>{product.sku}</small></div></div></td><td><span className="pill">{product.division}</span></td><td>{product.unit_cost == null ? <span className="muted">Not set</span> : money(Number(product.unit_cost))}</td><td><div className="price-chips">{prices.filter(price => price.product_id === product.id).map(price => <span key={price.id}>{price.label}: <b>{money(Number(price.amount))}</b></span>)}</div></td><td><span className={`status-pill ${product.is_active ? 'status-active' : 'status-muted'}`}>{product.is_active ? 'Active' : 'Inactive'}</span></td>{isCEO && <td><div className="row-actions"><button className="secondary-btn compact" onClick={() => { setEditingProduct(product); setShowProduct(true) }}>Edit</button><button className="secondary-btn compact" onClick={async () => { await supabase.from('products').update({is_active:!product.is_active}).eq('id',product.id); void loadWorkspace() }}>{product.is_active ? 'Archive' : 'Restore'}</button></div></td>}</tr>)}</tbody></table>{filteredProducts.length === 0 && <div className="empty-state">No products found.</div>}</div></section>}
+        {section === 'Products' && <section className="content-section"><div className="page-heading"><div><p className="eyebrow">CATALOGUE MANAGEMENT</p><h1>Products</h1><p className="muted">Manage your services, packages and selling prices.</p></div>{canCreateProduct && <button className="primary-btn" onClick={() => { setEditingProduct(null); setShowProduct(true) }}><Plus size={17}/> Add product</button>}</div><div className="toolbar"><div className="search-box"><Search size={16}/><input placeholder="Search products…" value={search} onChange={e => setSearch(e.target.value)}/></div><span className="muted small-text">{products.length} products</span></div><div className="table-card"><table><thead><tr><th>PRODUCT</th><th>DIVISION</th><th>COST</th><th>SELLING PRICES</th><th>STATUS</th>{canUpdateProduct && <th>ACTIONS</th>}</tr></thead><tbody>{filteredProducts.map(product => <tr key={product.id}><td><div className="product-name"><div className="table-icon"><Box size={16}/></div><div><b>{product.name}</b><small>{product.sku}</small></div></div></td><td><span className="pill">{product.division}</span></td><td>{product.unit_cost == null ? <span className="muted">Not set</span> : money(Number(product.unit_cost))}</td><td><div className="price-chips">{prices.filter(price => price.product_id === product.id).map(price => <span key={price.id}>{price.label}: <b>{money(Number(price.amount))}</b></span>)}</div></td><td><span className={`status-pill ${product.is_active ? 'status-active' : 'status-muted'}`}>{product.is_active ? 'Active' : 'Inactive'}</span></td>{canUpdateProduct && <td><div className="row-actions"><button className="secondary-btn compact" onClick={() => { setEditingProduct(product); setShowProduct(true) }}>Edit</button><button className="secondary-btn compact" onClick={async () => { await supabase.from('products').update({is_active:!product.is_active}).eq('id',product.id); void loadWorkspace() }}>{product.is_active ? 'Archive' : 'Restore'}</button></div></td>}</tr>)}</tbody></table>{filteredProducts.length === 0 && <div className="empty-state">No products found.</div>}</div></section>}
         {section === 'Sales & Orders' && <SalesView isSuperAdmin={isCEO}/>}
         {section === 'Customers' && <CustomersView/>}
         {section === 'Canva Customers' && <CanvaCustomersView/>}
@@ -194,10 +213,11 @@ function App() {
         {section === 'Expenses' && <ExpensesView/>}
         {section === 'Analytics' && <AnalyticsView/>}
         {section === 'Activity Log' && <ActivityLogView/>}
-        {section === 'Settings' && <SettingsView/>}
+        {section === 'Settings' && isCEO && <SettingsView/>}
+        {section === 'Admin Management' && isCEO && <AdminManagementView/>}
       </div>
     </main>
-    {showProduct && isCEO && <ProductModal product={editingProduct} existingPrices={prices.filter(p => p.product_id === editingProduct?.id)} onClose={() => setShowProduct(false)} onSaved={() => { setShowProduct(false); setEditingProduct(null); void loadWorkspace() }}/>}
+    {showProduct && (canCreateProduct || canUpdateProduct) && <ProductModal product={editingProduct} existingPrices={prices.filter(p => p.product_id === editingProduct?.id)} onClose={() => setShowProduct(false)} onSaved={() => { setShowProduct(false); setEditingProduct(null); void loadWorkspace() }}/>}
   </div>
 }
 
