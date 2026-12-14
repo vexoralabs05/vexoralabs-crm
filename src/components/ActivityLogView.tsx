@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { Activity, RefreshCw, Search, ShieldCheck } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 type Log={id:string;actor_id:string|null;action:string;module:string;record_id:string|null;details:unknown;created_at:string}
-const knownAdmins=['shenolperera5@gmail.com','thenulvidusitha10@gmail.com']
 const actionLabel=(s:string)=>s.replaceAll('_',' ').toLowerCase().replace(/\b\w/g,c=>c.toUpperCase())
 export default function ActivityLogView(){
  const [rows,setRows]=useState<Log[]>([]),[busy,setBusy]=useState(true),[error,setError]=useState(''),[search,setSearch]=useState(''),[module,setModule]=useState('ALL')
