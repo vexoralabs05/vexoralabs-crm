@@ -101,10 +101,13 @@ export default function AdminManagementView() {
       <div className="permission-head"><span>MODULE</span>{ACTIONS.map(action => <span key={action}>{action.toUpperCase()}</span>)}</div>
       {MODULES.map(module => <div className="permission-row" key={module.key}>
         <b>{module.label}</b>
-        {ACTIONS.map(action => <label className="permission-check" key={action} title={module.label + ' ' + action}>
-          <input type="checkbox" checked={Boolean(value[module.key]?.[action])} onChange={e => togglePermission(module.key, action, e.target.checked, target)} />
-          <span />
-        </label>)}
+        {ACTIONS.map(action => {
+          const locked = module.key === 'sales_orders' && (action === 'update' || action === 'delete')
+          return <label className="permission-check" key={action} title={locked ? 'Sale editing and deletion remain CEO-only' : module.label + ' ' + action}>
+            <input type="checkbox" disabled={locked} checked={Boolean(value[module.key]?.[action])} onChange={e => togglePermission(module.key, action, e.target.checked, target)} />
+            <span />
+          </label>
+        })}
       </div>)}
       {target === 'edit' && userId && <div className="permission-actions"><button type="button" className="secondary-btn" onClick={() => setEditingId(null)}>Cancel</button><button type="button" className="primary-btn" disabled={saving} onClick={() => void savePermissions(userId)}><Save size={15}/>{saving ? 'Saving…' : 'Save permissions'}</button></div>}
     </div>
@@ -124,6 +127,7 @@ export default function AdminManagementView() {
       <form onSubmit={createAdmin}>
         <div className="form-row"><label>Full name<input value={name} onChange={e => setName(e.target.value)} required maxLength={100} placeholder="Administrator name"/></label><label>Email address<input type="email" value={email} onChange={e => setEmail(e.target.value)} required placeholder="admin@example.com"/></label></div>
         <h3 className="permission-title">Assign permissions</h3>
+        <p className="muted small-text">To create sales, also enable Customers → Create because each new sale creates a customer record. Sale editing and deletion remain CEO-only to protect payment history and audit records.</p>
         {permissionEditor(permissions, 'new')}
         <div className="modal-actions"><span className="muted small-text">No access is granted unless selected.</span><button className="primary-btn" disabled={saving}><Mail size={15}/>{saving ? 'Sending invitation…' : 'Create & send invitation'}</button></div>
       </form>
