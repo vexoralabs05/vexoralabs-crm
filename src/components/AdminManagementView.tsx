@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Mail, RefreshCw, Save, ShieldCheck, UserPlus, Users } from 'lucide-react'
+import { RefreshCw, Save, ShieldCheck, UserPlus, Users } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
 const MODULES = [
@@ -27,6 +27,8 @@ export default function AdminManagementView() {
   const [admins, setAdmins] = useState<AdminUser[]>([])
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
   const [permissions, setPermissions] = useState<PermissionMap>(emptyPermissions)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editingPermissions, setEditingPermissions] = useState<PermissionMap>(emptyPermissions)
@@ -70,9 +72,11 @@ export default function AdminManagementView() {
   const createAdmin = async (event: FormEvent) => {
     event.preventDefault(); setSaving(true); setError(''); setSuccess('')
     try {
-      await invoke({ action: 'invite', email: email.trim(), display_name: name.trim(), permissions })
-      setSuccess('Invitation email sent. The admin can activate the account using the email link.')
-      setName(''); setEmail(''); setPermissions(emptyPermissions())
+      if (password !== confirmPassword) throw new Error('Passwords do not match.')
+      if (password.length < 12 || !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/[0-9]/.test(password) || !/[^A-Za-z0-9]/.test(password)) throw new Error('Use at least 12 characters with uppercase, lowercase, number and symbol.')
+      await invoke({ action: 'create_admin', email: email.trim(), password, display_name: name.trim(), permissions })
+      setSuccess('Administrator account created. Share the initial credentials with the staff member through a secure channel.')
+      setName(''); setEmail(''); setPassword(''); setConfirmPassword(''); setPermissions(emptyPermissions())
       await loadAdmins()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to invite administrator')
@@ -131,13 +135,14 @@ export default function AdminManagementView() {
       <div className="metric-card"><div className="metric-top"><span>Active administrators</span><div className="metric-icon green"><ShieldCheck size={18}/></div></div><strong>{activeCount}</strong><small>Accounts currently enabled</small></div>
     </div>
     <div className="panel settings-panel admin-create-panel">
-      <div className="panel-heading"><div><h2><UserPlus size={17}/> Create administrator</h2><p className="muted">An invitation link will be sent. New accounts start with only the permissions selected below.</p></div></div>
+      <div className="panel-heading"><div><h2><UserPlus size={17}/> Create administrator</h2><p className="muted">Create the account directly with CEO-selected login credentials. New accounts receive only the permissions selected below.</p></div></div>
       <form onSubmit={createAdmin}>
-        <div className="form-row"><label>Full name<input value={name} onChange={e => setName(e.target.value)} required maxLength={100} placeholder="Administrator name"/></label><label>Email address<input type="email" value={email} onChange={e => setEmail(e.target.value)} required placeholder="admin@example.com"/></label></div>
+        <div className="form-row"><label>Full name<input value={name} onChange={e => setName(e.target.value)} required maxLength={100} placeholder="Administrator name"/></label><label>Email address<input type="email" value={email} onChange={e => setEmail(e.target.value)} required autoComplete="off" placeholder="admin@example.com"/></label></div>
+        <div className="form-row"><label>Initial password<input type="password" value={password} onChange={e => setPassword(e.target.value)} required minLength={12} autoComplete="new-password" placeholder="At least 12 characters"/><small className="muted">12+ characters, uppercase, lowercase, number and symbol.</small></label><label>Confirm password<input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required minLength={12} autoComplete="new-password" placeholder="Re-enter password"/></label></div>
         <h3 className="permission-title">Assign permissions</h3>
         <p className="muted small-text">To create sales, also enable Customers → Create because each new sale creates a customer record. Sale editing and deletion remain CEO-only. Dashboard and Analytics also need the relevant module View permissions to show their data.</p>
         {permissionEditor(permissions, 'new')}
-        <div className="modal-actions"><span className="muted small-text">No access is granted unless selected.</span><button className="primary-btn" disabled={saving}><Mail size={15}/>{saving ? 'Sending invitation…' : 'Create & send invitation'}</button></div>
+        <div className="modal-actions"><span className="muted small-text">No access is granted unless selected. Passwords are never displayed again or stored by this CRM.</span><button className="primary-btn" disabled={saving}><UserPlus size={15}/>{saving ? 'Creating account…' : 'Create administrator'}</button></div>
       </form>
     </div>
     <div className="panel settings-panel">
