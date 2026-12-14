@@ -106,7 +106,6 @@ function App() {
       setProfile(null)
       throw new Error('This account is not enabled for the VEXORA LABS workspace. Contact an existing CEO admin.')
     }
-    setProfile(data)
     if (data.role === 'ADMIN') {
       const { data: accessData, error: accessError } = await supabase.functions.invoke('manage-admin', { body: { action: 'my_permissions' } })
       if (accessError || accessData?.error) throw new Error(accessError?.message ?? accessData?.error ?? 'Unable to load administrator permissions')
@@ -114,6 +113,7 @@ function App() {
     } else {
       setAdminPermissions({})
     }
+    setProfile(data)
   }, [])
 
   const loadWorkspace = useCallback(async () => {
