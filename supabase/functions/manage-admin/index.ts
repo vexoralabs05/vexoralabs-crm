@@ -105,7 +105,7 @@ Deno.serve(async (req: Request) => {
       const email = String(body.email ?? "").trim().toLowerCase();
       const displayName = String(body.display_name ?? "").trim();
       const password = String(body.password ?? "");
-      if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return json({ error: "Enter a valid email address" }, 400);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Enter a valid email address" }, 400);
       if (!displayName || displayName.length > 100) return json({ error: "Enter a name (maximum 100 characters)" }, 400);
       if (CEO_EMAILS.has(email)) return json({ error: "This email is reserved for a protected CEO account" }, 409);
       if (password.length < 12 || !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/[0-9]/.test(password) || !/[^A-Za-z0-9]/.test(password)) {
