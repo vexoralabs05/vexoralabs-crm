@@ -723,7 +723,64 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      create_expense: {
+        Args: {
+          p_amount: number
+          p_category: string
+          p_description: string
+          p_division: string
+          p_expense_date?: string
+          p_expense_number: string
+          p_is_paid?: boolean
+          p_notes?: string
+          p_payment_method?: string
+          p_reference?: string
+          p_vendor?: string
+        }
+        Returns: string
+      }
+      create_order_with_items: {
+        Args: {
+          p_customer_id: string
+          p_discount_amount?: number
+          p_items: Json
+          p_order_date?: string
+          p_order_number: string
+          p_payment_amount?: number
+          p_payment_method?: string
+          p_payment_reference?: string
+        }
+        Returns: string
+      }
+      create_refund: {
+        Args: {
+          p_amount: number
+          p_order_id: string
+          p_payment_id?: string
+          p_reason?: string
+          p_refund_date?: string
+        }
+        Returns: string
+      }
+      mark_expense_paid: {
+        Args: {
+          p_expense_id: string
+          p_payment_date?: string
+          p_payment_method?: string
+          p_reference?: string
+        }
+        Returns: undefined
+      }
+      record_order_payment: {
+        Args: {
+          p_amount: number
+          p_order_id: string
+          p_payment_date?: string
+          p_payment_method?: string
+          p_reference?: string
+        }
+        Returns: string
+      }
     }
     Enums: {
       [_ in never]: never
