@@ -68,7 +68,7 @@ drop policy if exists orders_ceo_delete on public.orders;
 create policy orders_admin_select on public.orders for select to authenticated
 using (private.has_admin_permission('sales_orders','view'));
 create policy orders_admin_insert on public.orders for insert to authenticated
-with check (private.has_admin_permission('sales_orders','create'));
+with check (private.is_vexora_ceo());
 -- Sale edits, cancellations and hard deletes use audited CEO-only transaction RPCs.
 create policy orders_admin_update on public.orders for update to authenticated
 using (private.is_vexora_ceo())
@@ -83,7 +83,7 @@ drop policy if exists order_items_ceo_delete on public.order_items;
 create policy order_items_admin_select on public.order_items for select to authenticated
 using (private.has_admin_permission('sales_orders','view'));
 create policy order_items_admin_insert on public.order_items for insert to authenticated
-with check (private.has_admin_permission('sales_orders','create'));
+with check (private.is_vexora_ceo());
 create policy order_items_admin_update on public.order_items for update to authenticated
 using (private.is_vexora_ceo())
 with check (private.is_vexora_ceo());
@@ -132,7 +132,7 @@ drop policy if exists subscriptions_shared_access on public.subscriptions;
 create policy subscriptions_admin_select on public.subscriptions for select to authenticated
 using (private.has_admin_permission('vpn_subscriptions','view'));
 create policy subscriptions_admin_insert on public.subscriptions for insert to authenticated
-with check (private.has_admin_permission('vpn_subscriptions','create'));
+with check (private.is_vexora_ceo());
 create policy subscriptions_admin_update on public.subscriptions for update to authenticated
 using (private.has_admin_permission('vpn_subscriptions','update'))
 with check (private.has_admin_permission('vpn_subscriptions','update'));
@@ -143,7 +143,7 @@ drop policy if exists vpn_imports_shared_access on public.vpn_imports;
 create policy vpn_imports_admin_select on public.vpn_imports for select to authenticated
 using (private.has_admin_permission('vpn_subscriptions','view'));
 create policy vpn_imports_admin_insert on public.vpn_imports for insert to authenticated
-with check (private.has_admin_permission('vpn_subscriptions','create'));
+with check (private.is_vexora_ceo());
 create policy vpn_imports_admin_update on public.vpn_imports for update to authenticated
 using (private.has_admin_permission('vpn_subscriptions','update'))
 with check (private.has_admin_permission('vpn_subscriptions','update'));
