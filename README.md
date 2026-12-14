@@ -59,6 +59,6 @@ Do not deploy the legacy Apps Script HTML as the production frontend. Legacy roo
 - [x] Finance reporting, analytics, monthly sales/cash/expense charts, customer acquisition and VPN subscription metrics.
 - [x] Searchable activity log with database audit triggers.
 - [x] Business settings and approved CEO roster.
-- [x] Supabase security lint: no current security findings after moving privileged implementations into the unexposed private schema.
+- [x] Supabase security and performance checks completed; no critical findings.\n- [ ] Enable Supabase leaked-password protection in Authentication → Settings → Password Security.
 - [x] GitHub Actions TypeScript/Vite build check.
 - [ ] Complete RLS runtime tests and Cloudflare Pages deployment.
