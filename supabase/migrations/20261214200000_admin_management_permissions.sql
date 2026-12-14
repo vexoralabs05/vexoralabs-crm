@@ -65,11 +65,12 @@ create policy orders_admin_select on public.orders for select to authenticated
 using (private.has_admin_permission('sales_orders','view'));
 create policy orders_admin_insert on public.orders for insert to authenticated
 with check (private.has_admin_permission('sales_orders','create'));
+-- Sale edits, cancellations and hard deletes use audited CEO-only transaction RPCs.
 create policy orders_admin_update on public.orders for update to authenticated
-using (private.has_admin_permission('sales_orders','update'))
-with check (private.has_admin_permission('sales_orders','update'));
+using (private.is_vexora_ceo())
+with check (private.is_vexora_ceo());
 create policy orders_admin_delete on public.orders for delete to authenticated
-using (private.has_admin_permission('sales_orders','delete'));
+using (private.is_vexora_ceo());
 
 drop policy if exists order_items_active_read on public.order_items;
 drop policy if exists order_items_active_insert on public.order_items;
@@ -80,10 +81,10 @@ using (private.has_admin_permission('sales_orders','view'));
 create policy order_items_admin_insert on public.order_items for insert to authenticated
 with check (private.has_admin_permission('sales_orders','create'));
 create policy order_items_admin_update on public.order_items for update to authenticated
-using (private.has_admin_permission('sales_orders','update'))
-with check (private.has_admin_permission('sales_orders','update'));
+using (private.is_vexora_ceo())
+with check (private.is_vexora_ceo());
 create policy order_items_admin_delete on public.order_items for delete to authenticated
-using (private.has_admin_permission('sales_orders','delete'));
+using (private.is_vexora_ceo());
 
 -- Products and prices
 drop policy if exists products_active_read on public.products;
@@ -201,3 +202,64 @@ create policy business_settings_ceo_only on public.business_settings for all to 
 using (private.is_vexora_ceo()) with check (private.is_vexora_ceo());
 
 comment on table public.admin_permissions is 'CEO-managed module/action permissions for VEXORA CRM ADMIN accounts. Writes are service-role only.';
+
+-- SECURITY DEFINER workflow RPCs must enforce the same permission model explicitly.
+create or replace function public.create_order_with_items(
+  p_order_number text,
+  p_customer_id uuid,
+  p_items jsonb,
+  p_discount_amount numeric default 0,
+  p_payment_amount numeric default 0,
+  p_payment_method text default 'OTHER',
+  p_payment_reference text default null,
+  p_order_date date default current_date
+)
+returns uuid
+language plpgsql
+security invoker
+set search_path = ''
+as $
+begin
+  if not private.has_admin_permission('sales_orders','create') then
+    raise exception 'Sales & Orders create permission required' using errcode = '42501';
+  end if;
+  return private.create_order_with_items(
+    p_order_number,p_customer_id,p_items,p_discount_amount,p_payment_amount,
+    p_payment_method,p_payment_reference,p_order_date
+  );
+end;
+$;
+
+create or replace function public.import_vpn_sale(
+  p_provider_order_id text,
+  p_customer_name text,
+  p_package_name text,
+  p_connection_type text,
+  p_data_allowance text,
+  p_expiry_date date,
+  p_usage_url text,
+  p_raw_text text,
+  p_payment_received boolean default false,
+  p_payment_method text default 'OTHER'
+)
+returns uuid
+language plpgsql
+security invoker
+set search_path = ''
+as $
+begin
+  if not private.has_admin_permission('vpn_subscriptions','create') then
+    raise exception 'VPN Subscriptions create permission required' using errcode = '42501';
+  end if;
+  return private.import_vpn_sale(
+    p_provider_order_id,p_customer_name,p_package_name,p_connection_type,
+    p_data_allowance,p_expiry_date,p_usage_url,p_raw_text,p_payment_received,p_payment_method
+  );
+end;
+$;
+
+comment on function public.create_order_with_items(text,uuid,jsonb,numeric,numeric,text,text,date)
+  is 'Permission-checked entry point for creating a sale. Requires sales_orders.create.';
+comment on function public.import_vpn_sale(text,text,text,text,text,date,text,text,boolean,text)
+  is 'Permission-checked entry point for importing a VPN sale. Requires vpn_subscriptions.create.';
+
