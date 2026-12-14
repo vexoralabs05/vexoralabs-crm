@@ -44,8 +44,7 @@ export default function SalesView({isSuperAdmin=false}:{isSuperAdmin?:boolean}){
   if(Number(received)<0||Number(received)>total)throw Error('Amount received must be between zero and the sale total.')
   const itemName=product.name+' · '+selected.label+(lkIp&&product.division==='VPN'?' [LK IP Included]':'')
   const payload=[{product_id:product.id,price_id:selected.id,item_name:itemName,sku_snapshot:product.sku,division:product.division,quantity:Number(qty),unit_price:price,unit_cost:product.unit_cost}]
-  if(editing){const {error}=await (supabase as any).rpc('edit_order_with_items',{p_order_id:editing.id,p_customer_id:cid,p_order_date:saleDate,p_items:payload,p_discount_amount:Number(discount),p_due_date:dueDate||null,p_notes:notes.trim()||null});if(error)throw error
-   if(Number(received)>0){const {error:pe}=await supabase.rpc('record_order_payment',{p_order_id:editing.id,p_amount:Number(received),p_payment_method:method,p_reference:reference||undefined,p_payment_date:saleDate});if(pe)throw pe}
+  if(editing){const {error}=await (supabase as any).rpc('edit_order_with_items',{p_order_id:editing.id,p_customer_id:cid,p_order_date:saleDate,p_items:payload,p_discount_amount:Number(discount),p_due_date:dueDate||null,p_notes:notes.trim()||null,p_payment_amount:Number(received||0),p_payment_method:method,p_payment_reference:reference||null,p_payment_date:today()});if(error)throw error
    setNotice('Sale updated. Existing payment history was preserved.')
   }else{const {error}=await supabase.rpc('create_order_with_items',{p_order_number:code(),p_customer_id:cid,p_items:payload,p_discount_amount:Number(discount),p_payment_amount:Number(received||0),p_payment_method:method,p_payment_reference:reference||undefined,p_order_date:saleDate});if(error)throw error;setNotice('Sale created successfully.')}
   setOpen(false);reset();await load()
