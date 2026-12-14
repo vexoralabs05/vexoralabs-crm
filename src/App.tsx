@@ -10,6 +10,11 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import type { Session } from '@supabase/supabase-js'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import type { Tables } from './types/database'
+import CustomersView from './components/CustomersView'
+import SalesView from './components/SalesView'
+import ExpensesView from './components/ExpensesView'
+import FinanceView from './components/FinanceView'
+import VpnImportView from './components/VpnImportView'
 
 type Profile = { display_name: string; role: string; is_active: boolean }
 type Product = Tables<'products'>
@@ -106,7 +111,7 @@ function App() {
       setRevenue(valid.reduce((sum, row) => sum + Number(row.total_amount), 0))
       setSalesCount(valid.length)
     }
-    if (!expenseRows.error) setExpenses((expenseRows.data ?? []).filter(row => row.payment_status === 'PAID').reduce((sum, row) => sum + Number(row.amount), 0))
+    if (!expenseRows.error) setExpenses((expenseRows.data ?? []).filter(row => row.payment_status !== 'VOIDED').reduce((sum, row) => sum + Number(row.amount), 0))
     if (!customerRows.error) setCustomers(customerRows.count ?? 0)
     if (!subscriptionRows.error) setSubscriptions(subscriptionRows.count ?? 0)
     if (!productRows.error) setProducts(productRows.data ?? [])
@@ -168,7 +173,12 @@ function App() {
       <div className="page-content">
         {section === 'Overview' && <Dashboard revenue={revenue} expenses={expenses} customers={customers} subscriptions={subscriptions} salesCount={salesCount} loading={loading} onRefresh={loadWorkspace} />}
         {section === 'Products' && <section className="content-section"><div className="page-heading"><div><p className="eyebrow">CATALOGUE MANAGEMENT</p><h1>Products</h1><p className="muted">Manage your services, packages and selling prices.</p></div><button className="primary-btn" onClick={() => setShowProduct(true)}><Plus size={17}/> Add product</button></div><div className="toolbar"><div className="search-box"><Search size={16}/><input placeholder="Search products…" value={search} onChange={e => setSearch(e.target.value)}/></div><span className="muted small-text">{products.length} products</span></div><div className="table-card"><table><thead><tr><th>PRODUCT</th><th>DIVISION</th><th>COST</th><th>SELLING PRICES</th><th>STATUS</th></tr></thead><tbody>{filteredProducts.map(product => <tr key={product.id}><td><div className="product-name"><div className="table-icon"><Box size={16}/></div><div><b>{product.name}</b><small>{product.sku}</small></div></div></td><td><span className="pill">{product.division}</span></td><td>{product.unit_cost == null ? <span className="muted">Not set</span> : money(Number(product.unit_cost))}</td><td><div className="price-chips">{prices.filter(price => price.product_id === product.id).map(price => <span key={price.id}>{price.label}: <b>{money(Number(price.amount))}</b></span>)}</div></td><td><span className={`status-pill ${product.is_active ? 'status-active' : 'status-muted'}`}>{product.is_active ? 'Active' : 'Inactive'}</span></td></tr>)}</tbody></table>{filteredProducts.length === 0 && <div className="empty-state">No products found.</div>}</div></section>}
-        {section !== 'Overview' && section !== 'Products' && <ModulePlaceholder section={section}/>}
+        {section === 'Sales & Orders' && <SalesView/>}
+        {section === 'Customers' && <CustomersView/>}
+        {section === 'VPN Subscriptions' && <VpnImportView/>}
+        {section === 'Finance' && <FinanceView/>}
+        {section === 'Expenses' && <ExpensesView/>}
+        {['Analytics','Activity Log','Settings'].includes(section) && <ModulePlaceholder section={section}/>} 
       </div>
     </main>
     {showProduct && <ProductModal onClose={() => setShowProduct(false)} onSaved={() => { setShowProduct(false); void loadWorkspace() }}/>}
