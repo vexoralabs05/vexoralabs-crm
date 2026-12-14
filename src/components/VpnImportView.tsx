@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ClipboardPaste, FileCheck2, ShieldCheck, UploadCloud } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import type { Tables } from '../types/database'
+type Subscription = Tables<'subscriptions'>
 
 type Parsed={orderId:string;customer:string;packageName:string;connectionType:string;data:string;expiry:string;usageUrl:string}
 function parse(raw:string):Parsed{
@@ -22,6 +24,9 @@ export default function VpnImportView(){
  const [saving,setSaving]=useState(false)
  const [error,setError]=useState('')
  const [success,setSuccess]=useState('')
+ const [subscriptions,setSubscriptions]=useState<Subscription[]>([])
+ const loadSubscriptions=async()=>{const {data}=await supabase.from('subscriptions').select('*').order('created_at',{ascending:false}).limit(100);setSubscriptions(data??[])}
+ useEffect(()=>{void loadSubscriptions()},[])
  const parsed=useMemo(()=>parse(raw),[raw])
  const expiryDate=useMemo(()=>{const d=new Date(parsed.expiry);return Number.isNaN(d.getTime())?'':d.toISOString().slice(0,10)},[parsed.expiry])
  const required=[parsed.orderId,parsed.customer,parsed.packageName,parsed.data,expiryDate,parsed.usageUrl]
@@ -29,7 +34,7 @@ export default function VpnImportView(){
  const save=async(e:FormEvent)=>{e.preventDefault();if(!complete)return;setSaving(true);setError('');setSuccess('')
   const {error}=await supabase.rpc('import_vpn_sale',{p_provider_order_id:parsed.orderId,p_customer_name:parsed.customer,p_package_name:parsed.packageName,p_connection_type:parsed.connectionType,p_data_allowance:parsed.data,p_expiry_date:expiryDate,p_usage_url:parsed.usageUrl,p_raw_text:raw,p_payment_received:paid,p_payment_method:paymentMethod})
   if(error){setError(error.message);setSaving(false);return}
-  setSuccess('VPN order imported. Customer, order, subscription and financial records were saved.');setRaw('');setPaid(false);setSaving(false)
+  setSuccess('VPN order imported. Customer, order, subscription and financial records were saved.');setRaw('');setPaid(false);setSaving(false);void loadSubscriptions()
  }
  return <section className="content-section"><div className="page-heading"><div><p className="eyebrow">VPN OPERATIONS</p><h1>VPN subscription import</h1><p className="muted">Paste the provider order text and review extracted fields before importing.</p></div><span className="pill">AUTO IMPORT</span></div>
  <div className="vpn-grid"><div className="panel"><div className="panel-heading"><div><h2><ClipboardPaste size={16}/> Paste order details</h2><p className="muted">Order, Package, Data, Expires and Usage link are required.</p></div></div><textarea className="paste-area" value={raw} onChange={e=>{setRaw(e.target.value);setError('');setSuccess('')}} placeholder={example}/><div className="form-actions"><button type="button" className="secondary-btn" onClick={()=>setRaw(example)}>Load sample</button><button type="button" className="secondary-btn" onClick={()=>setRaw('')}>Clear</button></div></div>
