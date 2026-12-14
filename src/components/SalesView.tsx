@@ -1,0 +1,26 @@
+import { useEffect, useMemo, useState } from 'react'
+import type { FormEvent } from 'react'
+import { Plus, ShoppingBag } from 'lucide-react'
+import { supabase } from '../lib/supabase'
+import type { Tables } from '../types/database'
+
+type Customer=Tables<'customers'>;type Product=Tables<'products'>;type Price=Tables<'product_prices'>;type Order=Tables<'orders'>
+const money=(n:number)=>new Intl.NumberFormat('en-LK',{style:'currency',currency:'LKR',maximumFractionDigits:0}).format(n)
+const orderCode=()=> 'VX-' + crypto.randomUUID().slice(0,8).toUpperCase()
+
+export default function SalesView(){
+ const [orders,setOrders]=useState<Order[]>([]);const [customers,setCustomers]=useState<Customer[]>([]);const [products,setProducts]=useState<Product[]>([]);const [prices,setPrices]=useState<Price[]>([])
+ const [open,setOpen]=useState(false);const [customerId,setCustomerId]=useState('');const [priceId,setPriceId]=useState('');const [qty,setQty]=useState('1');const [paid,setPaid]=useState('');const [method,setMethod]=useState('CASH');const [busy,setBusy]=useState(false);const [error,setError]=useState('')
+ const load=async()=>{const [o,c,p,pr]=await Promise.all([supabase.from('orders').select('*').order('created_at',{ascending:false}).limit(100),supabase.from('customers').select('*').order('name'),supabase.from('products').select('*').eq('is_active',true),supabase.from('product_prices').select('*').eq('is_active',true).order('amount')]);if(!o.error)setOrders(o.data??[]);if(!c.error)setCustomers(c.data??[]);if(!p.error)setProducts(p.data??[]);if(!pr.error)setPrices(pr.data??[])}
+ useEffect(()=>{void load()},[])
+ const selected=prices.find(p=>p.id===priceId);const product=products.find(p=>p.id===selected?.product_id);const total=selected?Number(selected.amount)*Number(qty||0):0
+ const priceOptions=useMemo(()=>prices.map(p=>({price:p,product:products.find(x=>x.id===p.product_id)})).filter(x=>x.product),[prices,products])
+ const save=async(e:FormEvent)=>{e.preventDefault();if(!selected||!product||!customerId){setError('Choose a customer and a product package.');return}setBusy(true);setError('')
+  const {error}=await supabase.rpc('create_order_with_items',{p_order_number:orderCode(),p_customer_id:customerId,p_items:[{product_id:product.id,price_id:selected.id,item_name:product.name+' · '+selected.label,sku_snapshot:product.sku,division:product.division,quantity:Number(qty),unit_price:Number(selected.amount),unit_cost:product.unit_cost}],p_discount_amount:0,p_payment_amount:Number(paid||0),p_payment_method:method})
+  if(error){setError(error.message);setBusy(false);return}setOpen(false);setPaid('');setQty('1');setBusy(false);void load()
+ }
+ return <section className="content-section"><div className="page-heading"><div><p className="eyebrow">REVENUE OPERATIONS</p><h1>Sales & Orders</h1><p className="muted">Create sales with order items, payments and automatic ledger entries.</p></div><button className="primary-btn" onClick={()=>setOpen(v=>!v)}><Plus size={16}/> New sale</button></div>
+ {open&&<form className="panel inline-form sale-form" onSubmit={save}><label>Customer<select value={customerId} onChange={e=>setCustomerId(e.target.value)} required><option value="">Select customer</option>{customers.map(c=><option key={c.id} value={c.id}>{c.name} · {c.customer_code}</option>)}</select></label><label>Product / package<select value={priceId} onChange={e=>setPriceId(e.target.value)} required><option value="">Select package</option>{priceOptions.map(({price,product})=><option key={price.id} value={price.id}>{product?.name} · {price.label} · {money(Number(price.amount))}</option>)}</select></label><label>Quantity<input type="number" min="1" step="1" value={qty} onChange={e=>setQty(e.target.value)} required/></label><label>Amount received now (LKR)<input type="number" min="0" max={total} step="0.01" value={paid} onChange={e=>setPaid(e.target.value)} placeholder="0 if unpaid"/></label><label>Payment method<select value={method} onChange={e=>setMethod(e.target.value)}><option>CASH</option><option>BANK TRANSFER</option><option>CARD</option><option>ONLINE</option><option>OTHER</option></select></label><div className="sale-total"><span>Order total</span><b>{money(total)}</b></div>{error&&<p className="error-text">{error}</p>}<div className="form-actions"><button type="button" className="secondary-btn" onClick={()=>setOpen(false)}>Cancel</button><button className="primary-btn" disabled={busy||!customers.length||!priceOptions.length}>{busy?'Saving…':'Create order'}</button></div>{!customers.length&&<p className="muted small-text">Add a customer before creating a sale.</p>}</form>}
+ <div className="table-card"><table><thead><tr><th>ORDER</th><th>DATE</th><th>STATUS</th><th>CUSTOMER</th><th>TOTAL</th></tr></thead><tbody>{orders.map(o=><tr key={o.id}><td><b>{o.order_number}</b></td><td>{new Date(o.order_date+'T00:00:00').toLocaleDateString()}</td><td><span className={`status-pill ${o.status==='PAID'?'status-active':'status-muted'}`}>{o.status}</span></td><td>{customers.find(c=>c.id===o.customer_id)?.name??'—'}</td><td><b>{money(Number(o.total_amount))}</b></td></tr>)}</tbody></table>{orders.length===0&&<div className="empty-state"><ShoppingBag size={22}/><p>No sales recorded yet.</p></div>}</div>
+ </section>
+}
