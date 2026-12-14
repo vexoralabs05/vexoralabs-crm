@@ -218,6 +218,8 @@ function Dashboard({ revenue, expenses, customers, subscriptions, salesCount, lo
 
 function ProductModal({ product: editing, existingPrices, onClose, onSaved }: { product: Product | null; existingPrices: Price[]; onClose: () => void; onSaved: () => void }) {
   const [name, setName] = useState(editing?.name ?? '')
+  const [description, setDescription] = useState(editing?.description ?? '')
+  const [validityDays, setValidityDays] = useState(existingPrices[0]?.validity_days == null ? '30' : String(existingPrices[0].validity_days))
   const [sku, setSku] = useState(editing?.sku ?? '')
   const [division, setDivision] = useState(editing?.division ?? 'OTHER')
   const [priceLabel, setPriceLabel] = useState(existingPrices[0]?.label ?? '')
@@ -227,7 +229,7 @@ function ProductModal({ product: editing, existingPrices, onClose, onSaved }: { 
   const [error, setError] = useState('')
   const save = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true); setError('')
-    const payload = { name: name.trim(), sku: sku.trim().toUpperCase(), division, unit_cost: cost.trim() ? Number(cost) : null }
+    const payload = { name: name.trim(), sku: sku.trim().toUpperCase(), division, description: description.trim() || null, unit_cost: cost.trim() ? Number(cost) : null }
     const { data: product, error: productError } = editing
       ? await supabase.from('products').update(payload).eq('id', editing.id).select().single()
       : await supabase.from('products').insert(payload).select().single()
@@ -236,13 +238,13 @@ function ProductModal({ product: editing, existingPrices, onClose, onSaved }: { 
       if (editing) await supabase.from('product_prices').update({is_active:false,effective_until:new Date().toISOString().slice(0,10)}).eq('product_id',editing.id).eq('is_active',true)
       const { error: priceError } = await supabase.from('product_prices').insert({
         product_id: product.id, price_code: sku.trim().toUpperCase() + '-' + Date.now(),
-        label: priceLabel.trim() || 'Standard', amount: Number(amount), currency_code: 'LKR', validity_days: 30,
+        label: priceLabel.trim() || 'Standard', amount: Number(amount), currency_code: 'LKR', validity_days: validityDays.trim() ? Number(validityDays) : null,
       })
       if (priceError) { setError('Product saved, but price could not be saved: ' + priceError.message); setBusy(false); return }
     }
     onSaved()
   }
-  return <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}><form className="modal-card" onSubmit={save}><div className="modal-heading"><div><p className="eyebrow">CATALOGUE</p><h2>{editing ? 'Edit product' : 'Add new product'}</h2></div><button type="button" className="icon-btn" onClick={onClose}><X size={18}/></button></div><label>Product name<input value={name} onChange={e => setName(e.target.value)} required placeholder="e.g. Canva Pro Access"/></label><div className="form-row"><label>SKU<input value={sku} onChange={e => setSku(e.target.value)} required placeholder="DIG-CANVA"/></label><label>Division<select value={division} onChange={e => setDivision(e.target.value)}><option value="VPN">VPN</option><option value="DIGITAL">Digital</option><option value="CLOTHING">Clothing</option><option value="OTHER">Other</option></select></label></div><div className="form-row"><label>Unit cost (LKR)<input type="number" min="0" step="0.01" value={cost} onChange={e => setCost(e.target.value)} placeholder="Leave blank if unknown"/></label><label>Initial selling price (LKR)<input type="number" min="0" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} placeholder="Optional"/></label></div><label>Price label<input value={priceLabel} onChange={e => setPriceLabel(e.target.value)} placeholder="Standard / 100 GB / Lifetime"/></label>{error && <p className="error-text">{error}</p>}<div className="modal-actions"><button type="button" className="secondary-btn" onClick={onClose}>Cancel</button><button className="primary-btn" disabled={busy}>{busy ? 'Saving…' : editing ? 'Save changes' : 'Save product'}</button></div></form></div>
+  return <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}><form className="modal-card" onSubmit={save}><div className="modal-heading"><div><p className="eyebrow">CATALOGUE</p><h2>{editing ? 'Edit product' : 'Add new product'}</h2></div><button type="button" className="icon-btn" onClick={onClose}><X size={18}/></button></div><label>Product name<input value={name} onChange={e => setName(e.target.value)} required placeholder="e.g. Canva Pro Access"/></label><label>Description<input value={description} onChange={e => setDescription(e.target.value)} placeholder="Short product description"/></label><div className="form-row"><label>SKU<input value={sku} onChange={e => setSku(e.target.value)} required placeholder="DIG-CANVA"/></label><label>Division<select value={division} onChange={e => setDivision(e.target.value)}><option value="VPN">VPN</option><option value="DIGITAL">Digital</option><option value="CLOTHING">Clothing</option><option value="OTHER">Other</option></select></label></div><div className="form-row"><label>Unit cost (LKR)<input type="number" min="0" step="0.01" value={cost} onChange={e => setCost(e.target.value)} placeholder="Leave blank if unknown"/></label><label>Initial selling price (LKR)<input type="number" min="0" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} placeholder="Optional"/></label></div><div className="form-row"><label>Price label<input value={priceLabel} onChange={e => setPriceLabel(e.target.value)} placeholder="Standard / 100 GB / Lifetime"/></label><label>Validity (days)<input type="number" min="1" value={validityDays} onChange={e => setValidityDays(e.target.value)} placeholder="30"/></label></div>{error && <p className="error-text">{error}</p>}<div className="modal-actions"><button type="button" className="secondary-btn" onClick={onClose}>Cancel</button><button className="primary-btn" disabled={busy}>{busy ? 'Saving…' : editing ? 'Save changes' : 'Save product'}</button></div></form></div>
 }
 
 export default App
