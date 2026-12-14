@@ -41,8 +41,6 @@ export default function SalesView({isSuperAdmin=false}:{isSuperAdmin?:boolean}){
   const existingCustomer=editing?customers.find(x=>x.id===customerId):null
   if(editing&&!customerId)throw Error('This sale has no linked customer record. It cannot be edited safely.')
   if(product.division==='DIGITAL'&&/CANVA/i.test(product.name+' '+product.sku)){const mail=editing?existingCustomer?.email||'':email.trim();if(!mail)throw Error('Canva sales require the customer email address.')}
-  if(!saleDate||Number(qty)<=0||!Number.isFinite(price)||price<0||Number(discount)<0||Number(discount)>subtotal)throw Error('Check sale date, quantity, price and discount.')
-  if(Number(received)<0||Number(received)>total)throw Error('Amount received must be between zero and the sale total.')
   const itemName=product.name+' · '+selected.label+(lkIp&&product.division==='VPN'?' [LK IP Included]':'')
   const payload=[{product_id:product.id,price_id:selected.id,item_name:itemName,sku_snapshot:product.sku,division:product.division,quantity:Number(qty),unit_price:price,unit_cost:product.unit_cost}]
   if(!saleDate||Number(qty)<=0||!Number.isFinite(price)||price<0||Number(discount)<0||Number(discount)>subtotal)throw Error('Check sale date, quantity, price and discount.')
