@@ -20,7 +20,7 @@ export default function AnalyticsView(){
    supabase.from('customers').select('id,created_at').gte('created_at',start+'T00:00:00').lte('created_at',end+'T23:59:59'),
    supabase.from('order_items').select('product_id,item_name,division,quantity,unit_price,unit_cost,line_total,created_at'),
    supabase.from('products').select('id,name,division'),
-   supabase.from('subscriptions').select('id,status,expiry_date').gte('expiry_date',start).lte('expiry_date',end)
+   supabase.from('subscriptions').select('id,status,expiry_date')
   ])
   const err=[o.error,p.error,r.error,e.error,c.error,i.error,pr.error,sub.error].find(Boolean)
   if(err){setError(err.message);setBusy(false);return}
