@@ -5,11 +5,12 @@ import { supabase } from '../lib/supabase'
 import BusinessGrowthView from './BusinessGrowthView'
 
 const money=(n:number)=>new Intl.NumberFormat('en-LK',{style:'currency',currency:'LKR',maximumFractionDigits:0}).format(n)
+const businessToday=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Colombo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
 const monthKey=(date:string)=>date.slice(0,7)
-const monthLabel=(key:string)=>new Date(key+'-01T00:00:00').toLocaleDateString('en',{month:'short',year:'2-digit'})
-const startMonth=()=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-11);return d.toISOString().slice(0,10)}
+const monthLabel=(key:string)=>new Date(key+'-01T00:00:00Z').toLocaleDateString('en',{month:'short',year:'2-digit',timeZone:'UTC'})
+const startMonth=()=>{const [year,month]=businessToday().split('-').map(Number);return new Date(Date.UTC(year,month-12,1)).toISOString().slice(0,10)}
 export default function AnalyticsView(){
- const [start,setStart]=useState(startMonth),[end,setEnd]=useState(new Date().toISOString().slice(0,10))
+ const [start,setStart]=useState(startMonth),[end,setEnd]=useState(businessToday)
  const [orders,setOrders]=useState<any[]>([]),[payments,setPayments]=useState<any[]>([]),[refunds,setRefunds]=useState<any[]>([]),[expenses,setExpenses]=useState<any[]>([]),[customers,setCustomers]=useState<any[]>([]),[items,setItems]=useState<any[]>([]),[products,setProducts]=useState<any[]>([]),[subscriptions,setSubscriptions]=useState<any[]>([])
  const [busy,setBusy]=useState(true),[error,setError]=useState('')
  const load=async()=>{setBusy(true);setError('')
@@ -40,12 +41,12 @@ export default function AnalyticsView(){
   return {revenue,collected,returned,paid,pending,netCash:collected-returned-paid,gross,costedCount:costed.length,orders:valid.length,customers:customers.filter(x=>x.created_at.slice(0,10)>=start&&x.created_at.slice(0,10)<=end).length,returningCustomers:new Set(orders.map(x=>x.customer_id).filter(id=>id&&customers.some(customer=>customer.id===id&&customer.created_at.slice(0,10)<start))).size,lkIpOrders:items.filter(x=>String(x.item_name).includes('[LK IP Included]')).length,activeVpn:subscriptions.filter(x=>x.status==='ACTIVE').length,expiringVpn:subscriptions.filter(x=>x.status==='ACTIVE'&&x.expiry_date<=new Date(Date.now()+7*86400000).toISOString().slice(0,10)).length}
  },[orders,payments,refunds,expenses,items,customers,subscriptions,start,end])
  const trend=useMemo(()=>{const map=new Map<string,{month:string;sales:number;expenses:number;cash:number;newCustomers:number}>()
-  const d=new Date(start+'T00:00:00');const last=new Date(end+'T00:00:00')
+  const d=new Date(start+'T00:00:00Z');const last=new Date(end+'T00:00:00Z')
   while(d<=last){const k=monthKey(d.toISOString());map.set(k,{month:monthLabel(k),sales:0,expenses:0,cash:0,newCustomers:0});d.setMonth(d.getMonth()+1)}
   for(const x of orders)if(!['CANCELLED','DRAFT','VOIDED'].includes(x.status)){const k=monthKey(x.order_date);if(map.has(k))map.get(k)!.sales+=Number(x.total_amount)}
   for(const x of expenses)if(x.payment_status==='PAID'){const k=monthKey(x.expense_date);if(map.has(k))map.get(k)!.expenses+=Number(x.amount)}
   for(const x of payments)if(x.status==='RECEIVED'){const k=monthKey(x.payment_date);if(map.has(k))map.get(k)!.cash+=Number(x.amount)}
-  for(const x of customers){const k=monthKey(x.created_at);if(map.has(k))map.get(k)!.newCustomers+=1}
+  for(const x of customers){const localCreated=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Colombo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(x.created_at));const k=monthKey(localCreated);if(map.has(k))map.get(k)!.newCustomers+=1}
   return [...map.values()]
  },[start,end,orders,expenses,payments,customers])
  const currentSales=trend[trend.length-1]?.sales??0;const previousSales=trend[trend.length-2]?.sales??0;const momGrowth=previousSales===0?(currentSales>0?100:0):((currentSales-previousSales)/previousSales)*100
