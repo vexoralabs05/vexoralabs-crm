@@ -47,7 +47,7 @@ export default function AnalyticsView(){
   for(const x of customers){const k=monthKey(x.created_at);if(map.has(k))map.get(k)!.newCustomers+=1}
   return [...map.values()]
  },[start,end,orders,expenses,payments])
- const currentSales=trend.at(-1)?.sales??0;const previousSales=trend.at(-2)?.sales??0;const momGrowth=previousSales===0?(currentSales>0?100:0):((currentSales-previousSales)/previousSales)*100
+ const currentSales=trend[trend.length-1]?.sales??0;const previousSales=trend[trend.length-2]?.sales??0;const momGrowth=previousSales===0?(currentSales>0?100:0):((currentSales-previousSales)/previousSales)*100
  const division=useMemo(()=>{const map=new Map<string,{name:string;sales:number;cost:number;qty:number}>()
   for(const x of items){const k=x.division||'OTHER';const v=map.get(k)??{name:k,sales:0,cost:0,qty:0};v.sales+=Number(x.line_total);v.cost+=Number(x.unit_cost??0)*Number(x.quantity);v.qty+=Number(x.quantity);map.set(k,v)}
   return [...map.values()].sort((a,b)=>b.sales-a.sales)
