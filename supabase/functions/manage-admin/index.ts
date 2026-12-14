@@ -25,6 +25,9 @@ function sanitizePermissions(input: unknown): PermissionMap {
     result[moduleName] = {};
     for (const action of ACTIONS) result[moduleName][action] = raw[action] === true;
   }
+  // Sale editing, cancellation and deletion remain CEO-only audited workflows.
+  result.sales_orders.update = false;
+  result.sales_orders.delete = false;
   return result;
 }
 
