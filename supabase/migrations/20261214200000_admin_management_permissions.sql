@@ -47,7 +47,11 @@ using (private.is_vexora_ceo());
 -- Customers
 drop policy if exists customers_shared_access on public.customers;
 create policy customers_admin_select on public.customers for select to authenticated
-using (private.has_admin_permission('customers','view'));
+using (
+  private.has_admin_permission('customers','view')
+  or private.has_admin_permission('sales_orders','view')
+  or private.has_admin_permission('vpn_subscriptions','view')
+);
 create policy customers_admin_insert on public.customers for insert to authenticated
 with check (private.has_admin_permission('customers','create'));
 create policy customers_admin_update on public.customers for update to authenticated
@@ -92,7 +96,11 @@ drop policy if exists products_ceo_write on public.products;
 drop policy if exists products_ceo_update on public.products;
 drop policy if exists products_ceo_delete on public.products;
 create policy products_admin_select on public.products for select to authenticated
-using (private.has_admin_permission('products','view'));
+using (
+  private.has_admin_permission('products','view')
+  or private.has_admin_permission('sales_orders','view')
+  or private.has_admin_permission('vpn_subscriptions','view')
+);
 create policy products_admin_insert on public.products for insert to authenticated
 with check (private.has_admin_permission('products','create'));
 create policy products_admin_update on public.products for update to authenticated
@@ -106,7 +114,11 @@ drop policy if exists product_prices_ceo_write on public.product_prices;
 drop policy if exists product_prices_ceo_update on public.product_prices;
 drop policy if exists product_prices_ceo_delete on public.product_prices;
 create policy product_prices_admin_select on public.product_prices for select to authenticated
-using (private.has_admin_permission('products','view'));
+using (
+  private.has_admin_permission('products','view')
+  or private.has_admin_permission('sales_orders','view')
+  or private.has_admin_permission('vpn_subscriptions','view')
+);
 create policy product_prices_admin_insert on public.product_prices for insert to authenticated
 with check (private.has_admin_permission('products','create'));
 create policy product_prices_admin_update on public.product_prices for update to authenticated
@@ -152,7 +164,10 @@ using (private.has_admin_permission('expenses','delete'));
 
 drop policy if exists payments_ceo_all on public.payments;
 create policy payments_admin_select on public.payments for select to authenticated
-using (private.has_admin_permission('finance','view'));
+using (
+  private.has_admin_permission('finance','view')
+  or private.has_admin_permission('sales_orders','view')
+);
 create policy payments_admin_insert on public.payments for insert to authenticated
 with check (private.has_admin_permission('finance','create'));
 create policy payments_admin_update on public.payments for update to authenticated
