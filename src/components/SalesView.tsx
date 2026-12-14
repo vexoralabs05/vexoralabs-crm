@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import { CalendarDays, Plus, Search, ShoppingBag } from 'lucide-react'
+import { CalendarDays, Plus, ShoppingBag } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import type { Tables } from '../types/database'
 
@@ -17,7 +17,7 @@ export default function SalesView(){
  useEffect(()=>{void load()},[month])
  const productPrices=useMemo(()=>prices.filter(p=>p.product_id===productId),[prices,productId])
  const selected=prices.find(p=>p.id===priceId&&p.product_id===productId);const product=products.find(p=>p.id===productId)
- const basePrice=selected?Number(selected.amount):0;const calculated=(Number(unitPrice||0)+(hasLkIp&&product?.division==='VPN'?150:0))*Number(qty||0)
+ const calculated=(Number(unitPrice||0)+(hasLkIp&&product?.division==='VPN'?150:0))*Number(qty||0)
  const priceOptions=useMemo(()=>products.map(p=>({product:p,prices:prices.filter(x=>x.product_id===p.id)})).filter(x=>x.prices.length),[prices,products])
  const changeProduct=(id:string)=>{setProductId(id);const first=prices.filter(p=>p.product_id===id).sort((a,b)=>Number(a.amount)-Number(b.amount))[0];setPriceId(first?.id??'');setUnitPrice(first?String(first.amount):'');setHasLkIp(false)}
  const save=async(e:FormEvent)=>{e.preventDefault();if(!selected||!product||!customerId){setError('Choose a customer and a product.');return}const customer=customers.find(c=>c.id===customerId);if(product.division==='DIGITAL'&&/CANVA/i.test(product.name+' '+product.sku)&&!customer?.email){setError('Canva orders require the customer Gmail/email. Add it to the customer record first.');return}if(Number(unitPrice)<0||!Number.isFinite(Number(unitPrice))){setError('Enter a valid selling price.');return}setBusy(true);setError('')
