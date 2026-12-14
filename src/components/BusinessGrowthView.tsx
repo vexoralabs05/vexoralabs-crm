@@ -217,7 +217,7 @@ export default function BusinessGrowthView() {
         <div className="growth-insight-row"><span>Operating result estimate</span><b className={snapshots.current.netOperating >= 0 ? 'growth-up' : 'growth-down'}>{money(snapshots.current.netOperating)}</b></div>
         <div className="growth-insight-row"><span>Completed refunds</span><b>{money(snapshots.current.refunds)}</b></div>
         <div className="growth-insight-row"><span>Cost coverage</span><b>{snapshots.current.costedLines + snapshots.current.uncostedLines ? Math.round(snapshots.current.costedLines / (snapshots.current.costedLines + snapshots.current.uncostedLines) * 100) : 0}%</b></div>
-        <p className="growth-footnote">Gross profit is calculated only for order lines with a saved unit cost. Operating result is an estimate, not audited net profit.</p>
+        <p className="growth-footnote">Gross profit includes only order lines with a saved unit cost. Operating result is provisional, not audited net profit. Avoid recording the same direct cost both as product unit cost and as an expense, or it may be counted twice.</p>
       </div>
     </div>
     <div className="growth-bottom-grid">
