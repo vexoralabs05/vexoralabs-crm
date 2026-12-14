@@ -159,7 +159,7 @@ function App() {
     (product.name + ' ' + product.sku + ' ' + product.division).toLowerCase().includes(search.toLowerCase())
   ), [products, search])
 
-  if (!authReady) return <div className="boot-screen"><div className="brand-mark">V<span>.</span></div><span>Loading secure workspace…</span></div>
+  if (!authReady) return <div className="boot-screen"><img className="brand-logo" src="/vex.jpg" alt="VEXORA LABS" /><span>Loading secure workspace…</span></div>
   if (!session || !profile) return <><Login onLogin={signIn}/>{authError && <div className="toast-error">{authError}<button onClick={() => setAuthError('')}><X size={14}/></button></div>}</>
 
   const groups = [...new Set(visibleNavigation.map(item => item.group))]
