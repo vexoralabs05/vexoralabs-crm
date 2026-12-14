@@ -5,16 +5,16 @@ import { supabase } from '../lib/supabase'
 
 type Parsed={orderId:string;customer:string;packageName:string;connectionType:string;data:string;expiry:string;usageUrl:string}
 function parse(raw:string):Parsed{
- const order=raw.match(/^Order:\\s*([^—\\r\\n]+)\\s*[—-]\\s*(.+)$/im)
- const pkg=raw.match(/^Package:\\s*(.+)$/im)
- const data=raw.match(/^Data:\\s*(.+)$/im)
- const expires=raw.match(/^Expires:\\s*(.+)$/im)
- const usage=raw.match(/^Usage link:\\s*(https?:\\/\\/\\S+)/im)
+ const order=raw.match(/^Order:\s*([^—\r\n]+)\s*[—-]\s*(.+)$/im)
+ const pkg=raw.match(/^Package:\s*(.+)$/im)
+ const data=raw.match(/^Data:\s*(.+)$/im)
+ const expires=raw.match(/^Expires:\s*(.+)$/im)
+ const usage=raw.match(/^Usage link:\s*(https?:\/\/\S+)/im)
  const packageLine=pkg?.[1]?.trim()??''
- const connection=packageLine.match(/\\(([^)]+)\\)\\s*$/)
- return {orderId:order?.[1]?.trim()??'',customer:order?.[2]?.trim()??'',packageName:packageLine.replace(/\\s*\\([^)]+\\)\\s*$/,'').trim(),connectionType:connection?.[1]?.trim()??'',data:data?.[1]?.trim()??'',expiry:expires?.[1]?.trim()??'',usageUrl:usage?.[1]?.trim()??''}
+ const connection=packageLine.match(/\(([^)]+)\)\s*$/)
+ return {orderId:order?.[1]?.trim()??'',customer:order?.[2]?.trim()??'',packageName:packageLine.replace(/\s*\([^)]+\)\s*$/,'').trim(),connectionType:connection?.[1]?.trim()??'',data:data?.[1]?.trim()??'',expiry:expires?.[1]?.trim()??'',usageUrl:usage?.[1]?.trim()??''}
 }
-const example='Order: U4BUPV — Dilmith\\nPackage: DIALOG ZOOM 298/724 (ROUTER)\\nData: 100 GB\\nExpires: 13 Jan 2027\\nUsage link: https://sg8.n-x-p.store:2087/sub/example'
+const example='Order: U4BUPV — Dilmith\nPackage: DIALOG ZOOM 298/724 (ROUTER)\nData: 100 GB\nExpires: 13 Jan 2027\nUsage link: https://sg8.n-x-p.store:2087/sub/example'
 export default function VpnImportView(){
  const [raw,setRaw]=useState('')
  const [paid,setPaid]=useState(false)
@@ -25,7 +25,7 @@ export default function VpnImportView(){
  const parsed=useMemo(()=>parse(raw),[raw])
  const expiryDate=useMemo(()=>{const d=new Date(parsed.expiry);return Number.isNaN(d.getTime())?'':d.toISOString().slice(0,10)},[parsed.expiry])
  const required=[parsed.orderId,parsed.customer,parsed.packageName,parsed.data,expiryDate,parsed.usageUrl]
- const complete=required.every(Boolean)&&/^https:\\/\\//i.test(parsed.usageUrl)
+ const complete=required.every(Boolean)&&/^https:\/\//i.test(parsed.usageUrl)
  const save=async(e:FormEvent)=>{e.preventDefault();if(!complete)return;setSaving(true);setError('');setSuccess('')
   const {error}=await supabase.rpc('import_vpn_sale',{p_provider_order_id:parsed.orderId,p_customer_name:parsed.customer,p_package_name:parsed.packageName,p_connection_type:parsed.connectionType,p_data_allowance:parsed.data,p_expiry_date:expiryDate,p_usage_url:parsed.usageUrl,p_raw_text:raw,p_payment_received:paid,p_payment_method:paymentMethod})
   if(error){setError(error.message);setSaving(false);return}
