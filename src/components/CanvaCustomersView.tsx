@@ -8,7 +8,7 @@ const renewalStatus=(expiry:string)=>{const today=new Date();today.setHours(0,0,
 const copy=async(value:string)=>{if(value)await navigator.clipboard.writeText(value)}
 export default function CanvaCustomersView(){
  const [rows,setRows]=useState<CanvaCustomer[]>([]),[search,setSearch]=useState(''),[busy,setBusy]=useState(true),[error,setError]=useState('')
- const load=async()=>{setBusy(true);const {data,error}=await (supabase as any).from('canva_customers').select('*').order('expiry_date',{ascending:true});if(error)setError(error.message);else{setRows(data??[]);setError('')}setBusy(false)}
+ const load=async()=>{setBusy(true);const {data,error}=await (supabase as any).from('canva_customer_renewals').select('*').order('expiry_date',{ascending:true});if(error)setError(error.message);else{setRows(data??[]);setError('')}setBusy(false)}
  useEffect(()=>{void load()},[])
  const filtered=useMemo(()=>rows.filter(x=>(x.customer_name+' '+x.email+' '+(x.phone??'')).toLowerCase().includes(search.toLowerCase())),[rows,search])
  const exportCsv=()=>{const cols=['Customer Name','Email','Phone','Purchase Date','Expiry Date','Renewal Status'];const lines=[cols,...filtered.map(x=>[x.customer_name,x.email,x.phone??'',x.purchase_date,x.expiry_date,x.renewal_status])];const csv=lines.map(row=>row.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='vexora-canva-customers.csv';a.click();URL.revokeObjectURL(url)}
