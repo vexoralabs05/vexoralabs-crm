@@ -23,9 +23,31 @@ $$;
 revoke all on function private.is_vexora_ceo() from public, anon;
 grant execute on function private.is_vexora_ceo() to authenticated;
 
-alter table public.orders add column if not exists month_key text generated always as (to_char(order_date,'YYYY-MM')) stored;
-alter table public.expenses add column if not exists month_key text generated always as (to_char(expense_date,'YYYY-MM')) stored;
-alter table public.customers add column if not exists month_key text generated always as (to_char(created_at at time zone 'Asia/Colombo','YYYY-MM')) stored;
+alter table public.orders add column if not exists month_key text;
+alter table public.expenses add column if not exists month_key text;
+alter table public.customers add column if not exists month_key text;
+update public.orders set month_key=to_char(order_date,'YYYY-MM') where month_key is null;
+update public.expenses set month_key=to_char(expense_date,'YYYY-MM') where month_key is null;
+update public.customers set month_key=to_char(created_at at time zone 'Asia/Colombo','YYYY-MM') where month_key is null;
+alter table public.orders alter column month_key set not null;
+alter table public.expenses alter column month_key set not null;
+alter table public.customers alter column month_key set not null;
+create or replace function private.assign_vexora_month_key()
+returns trigger language plpgsql set search_path='' as $
+begin
+  if tg_table_name='orders' then new.month_key:=to_char(new.order_date,'YYYY-MM');
+  elsif tg_table_name='expenses' then new.month_key:=to_char(new.expense_date,'YYYY-MM');
+  elsif tg_table_name='customers' then new.month_key:=to_char(new.created_at at time zone 'Asia/Colombo','YYYY-MM');
+  end if;
+  return new;
+end; $;
+revoke all on function private.assign_vexora_month_key() from public,anon,authenticated;
+drop trigger if exists assign_month_key_orders on public.orders;
+create trigger assign_month_key_orders before insert or update of order_date on public.orders for each row execute function private.assign_vexora_month_key();
+drop trigger if exists assign_month_key_expenses on public.expenses;
+create trigger assign_month_key_expenses before insert or update of expense_date on public.expenses for each row execute function private.assign_vexora_month_key();
+drop trigger if exists assign_month_key_customers on public.customers;
+create trigger assign_month_key_customers before insert or update of created_at on public.customers for each row execute function private.assign_vexora_month_key();
 create index if not exists orders_month_key_idx on public.orders(month_key);
 create index if not exists expenses_month_key_idx on public.expenses(month_key);
 create index if not exists customers_month_key_idx on public.customers(month_key);
@@ -107,5 +129,11 @@ create policy refunds_ceo_all on public.refunds for all to authenticated using (
 drop policy if exists orders_shared_access on public.orders;
 create policy orders_active_read on public.orders for select to authenticated using (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.is_active=true));
 create policy orders_active_insert on public.orders for insert to authenticated with check (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.is_active=true));
-create policy orders_active_update on public.orders for update to authenticated using (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.is_active=true)) with check (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.is_active=true));
+create policy orders_ceo_update on public.orders for update to authenticated using (private.is_vexora_ceo()) with check (private.is_vexora_ceo());
 create policy orders_ceo_delete on public.orders for delete to authenticated using (private.is_vexora_ceo());
+
+drop policy if exists order_items_shared_access on public.order_items;
+create policy order_items_active_read on public.order_items for select to authenticated using (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.is_active=true));
+create policy order_items_active_insert on public.order_items for insert to authenticated with check (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.is_active=true));
+create policy order_items_ceo_update on public.order_items for update to authenticated using (private.is_vexora_ceo()) with check (private.is_vexora_ceo());
+create policy order_items_ceo_delete on public.order_items for delete to authenticated using (private.is_vexora_ceo());
