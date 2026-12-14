@@ -56,7 +56,15 @@ export default function AdminManagementView() {
 
   const togglePermission = (module: string, action: string, checked: boolean, target: 'new' | 'edit') => {
     const setter = target === 'new' ? setPermissions : setEditingPermissions
-    setter(current => ({ ...current, [module]: { ...current[module], [action]: checked } }))
+    setter(current => {
+      const nextModule = { ...current[module], [action]: checked }
+      if (action === 'view' && !checked) {
+        for (const key of ACTIONS) nextModule[key] = false
+      } else if (action !== 'view' && checked) {
+        nextModule.view = true
+      }
+      return { ...current, [module]: nextModule }
+    })
   }
 
   const createAdmin = async (event: FormEvent) => {
