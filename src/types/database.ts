@@ -762,6 +762,21 @@ export type Database = {
         }
         Returns: string
       }
+      import_vpn_sale: {
+        Args: {
+          p_connection_type: string
+          p_customer_name: string
+          p_data_allowance: string
+          p_expiry_date: string
+          p_package_name: string
+          p_payment_method?: string
+          p_payment_received?: boolean
+          p_provider_order_id: string
+          p_raw_text: string
+          p_usage_url: string
+        }
+        Returns: string
+      }
       mark_expense_paid: {
         Args: {
           p_expense_id: string
