@@ -3,7 +3,7 @@ import { Building2, Check, Clock3, Mail, Save, ShieldCheck } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 type SettingsMap={company_name:string;timezone:string;currency:string;support_email:string;business_note:string}
 const defaults:SettingsMap={company_name:'VEXORA LABS',timezone:'Asia/Colombo',currency:'LKR',support_email:'',business_note:''}
-const team=[{name:'Shenol Perera',email:'shenolperera5@gmail.com',role:'CEO'},{name:'Thenul Vidusitha',email:'thenulvidusitha10@gmail.com',role:'CEO'}]
+const team=[{name:'Shenol Perera',email:'shenolperera5@gmail.com',role:'CEO',photo:'/shenol.jpg'},{name:'Thenul Vidusitha',email:'thenulvidusitha10@gmail.com',role:'CEO',photo:'/thenul.jpg'}]
 export default function SettingsView(){
  const [values,setValues]=useState(defaults),[busy,setBusy]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(''),[success,setSuccess]=useState('')
  useEffect(()=>{void(async()=>{const {data,error}=await supabase.from('business_settings').select('setting_key,setting_value');if(error){setError(error.message);setBusy(false);return}const next={...defaults};for(const row of data??[]){if(row.setting_key in next){const key=row.setting_key as keyof SettingsMap;const value=row.setting_value;if(typeof value==='string')next[key]=value}}setValues(next);setBusy(false)})()},[])
@@ -16,7 +16,7 @@ export default function SettingsView(){
  <label>Support email<input type="email" value={values.support_email} onChange={e=>update('support_email',e.target.value)} placeholder="support@vexoralabs.com.lk"/></label><label>Internal business note<textarea value={values.business_note} onChange={e=>update('business_note',e.target.value)} rows={4} placeholder="Operational notes for administrators…"/></label>
  <div className="settings-readonly"><Clock3 size={15}/> Reporting currency is locked to LKR because existing finance tables enforce LKR.</div></div>
  <div className="panel settings-panel"><div className="panel-heading"><div><h2><ShieldCheck size={17}/> Administrator access</h2><p className="muted">Authorized CEO team roster.</p></div><span className="pill">2 ADMINS</span></div>
- {team.map(t=><div className="team-row" key={t.email}><div className="team-avatar">{t.name[0]}</div><div className="team-info"><b>{t.name}</b><small><Mail size={12}/>{t.email}</small></div><span className="status-pill status-active">{t.role} · SUPER ADMIN</span></div>)}
+ {team.map(t=><div className="team-row" key={t.email}><img className="team-avatar team-avatar-photo" src={t.photo} alt={t.name}/><div className="team-info"><b>{t.name}</b><small><Mail size={12}/>{t.email}</small></div><span className="status-pill status-active">{t.role} · SUPER ADMIN</span></div>)}
  <div className="admin-invite-note"><b>Protected CEO accounts</b><p>Shenol and Thenul retain permanent highest-level access. CEO privileges cannot be assigned, downgraded or deactivated from Admin Management. Create and manage staff accounts from the separate Admin Management page.</p></div>
  </div></div>
  <div className="bottom-note"><Check size={16}/><span>Changes are stored in the shared Supabase business_settings table and apply to both administrators.</span></div>
