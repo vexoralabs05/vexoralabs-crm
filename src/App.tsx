@@ -193,7 +193,7 @@ function App() {
         {section === 'Settings' && <SettingsView/>}
       </div>
     </main>
-    {showProduct && isCEO && <ProductModal product={editingProduct} existingPrices={prices.filter(p => p.product_id === editingProduct?.id)} onClose={() => setShowProduct(false)} onSaved={() => { setShowProduct(false); setEditingProduct(null); void loadWorkspace() }}/ >}
+    {showProduct && isCEO && <ProductModal product={editingProduct} existingPrices={prices.filter(p => p.product_id === editingProduct?.id)} onClose={() => setShowProduct(false)} onSaved={() => { setShowProduct(false); setEditingProduct(null); void loadWorkspace() }}/>}
   </div>
 }
 
