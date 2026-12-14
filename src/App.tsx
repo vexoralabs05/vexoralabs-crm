@@ -18,16 +18,19 @@ import VpnImportView from './components/VpnImportView'
 import AnalyticsView from './components/AnalyticsView'
 import ActivityLogView from './components/ActivityLogView'
 import SettingsView from './components/SettingsView'
+import CanvaCustomersView from './components/CanvaCustomersView'
 
 type Profile = { display_name: string; role: string; is_active: boolean }
 type Product = Tables<'products'>
 type Price = Tables<'product_prices'>
-type Section = 'Overview' | 'Sales & Orders' | 'Customers' | 'Products' | 'VPN Subscriptions' | 'Finance' | 'Expenses' | 'Analytics' | 'Activity Log' | 'Settings'
+type Section = 'Overview' | 'Sales & Orders' | 'Customers' | 'Products' | 'VPN Subscriptions' | 'Finance' | 'Expenses' | 'Analytics' | 'Activity Log' | 'Settings' | 'Canva Customers'
 
+const CEO_EMAILS = ['shenolperera5@gmail.com', 'thenulvidusitha10@gmail.com']
 const navigation: { label: Section; icon: typeof LayoutDashboard; group: string }[] = [
   { label: 'Overview', icon: LayoutDashboard, group: 'WORKSPACE' },
   { label: 'Sales & Orders', icon: ShoppingBag, group: 'WORKSPACE' },
   { label: 'Customers', icon: Users, group: 'WORKSPACE' },
+  { label: 'Canva Customers', icon: Users, group: 'WORKSPACE' },
   { label: 'Products', icon: Package, group: 'MANAGEMENT' },
   { label: 'VPN Subscriptions', icon: Wifi, group: 'MANAGEMENT' },
   { label: 'Finance', icon: Wallet, group: 'FINANCE' },
@@ -55,7 +58,7 @@ function Login({ onLogin }: { onLogin: (email: string, password: string) => Prom
   return <main className="auth-shell">
     <div className="auth-glow" />
     <form className="login-card" onSubmit={submit}>
-      <div className="brand-mark">V<span>.</span></div>
+      <img className="brand-logo" src="/vex.jpg" alt="VEXORA LABS" />
       <p className="eyebrow">VEXORA LABS · BUSINESS OS</p>
       <h1>Welcome back.</h1>
       <p className="muted">Sign in to your business workspace.</p>
@@ -84,6 +87,7 @@ function App() {
   const [products, setProducts] = useState<Product[]>([])
   const [prices, setPrices] = useState<Price[]>([])
   const [showProduct, setShowProduct] = useState(false)
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null)
   const [loading, setLoading] = useState(false)
   const [search, setSearch] = useState('')
 
@@ -149,6 +153,8 @@ function App() {
   }
   const signOut = async () => { await supabase.auth.signOut(); setSession(null); setProfile(null) }
 
+  const isCEO = profile?.role === 'CEO' && CEO_EMAILS.includes((session?.user.email ?? '').toLowerCase())
+  const visibleNavigation = navigation.filter(item => isCEO || !['Finance', 'Expenses', 'Analytics', 'Settings'].includes(item.label))
   const filteredProducts = useMemo(() => products.filter(product =>
     (product.name + ' ' + product.sku + ' ' + product.division).toLowerCase().includes(search.toLowerCase())
   ), [products, search])
@@ -156,14 +162,14 @@ function App() {
   if (!authReady) return <div className="boot-screen"><div className="brand-mark">V<span>.</span></div><span>Loading secure workspace…</span></div>
   if (!session || !profile) return <><Login onLogin={signIn}/>{authError && <div className="toast-error">{authError}<button onClick={() => setAuthError('')}><X size={14}/></button></div>}</>
 
-  const groups = [...new Set(navigation.map(item => item.group))]
+  const groups = [...new Set(visibleNavigation.map(item => item.group))]
   return <div className="app-shell">
     {mobileNav && <button className="mobile-scrim" onClick={() => setMobileNav(false)} aria-label="Close menu" />}
     <aside className={`sidebar ${mobileNav ? 'sidebar-open' : ''}`}>
-      <div className="sidebar-brand"><div className="brand-mark small">V<span>.</span></div><div><strong>VEXORA</strong><small>LABS · BUSINESS OS</small></div><button className="icon-btn close-nav" onClick={() => setMobileNav(false)}><X size={18}/></button></div>
+      <div className="sidebar-brand"><img className="brand-logo brand-logo-small" src="/vex.jpg" alt="VEXORA LABS" /><div><strong>VEXORA</strong><small>LABS · BUSINESS OS</small></div><button className="icon-btn close-nav" onClick={() => setMobileNav(false)}><X size={18}/></button></div>
       <div className="workspace-switch"><div className="workspace-icon"><BriefcaseBusiness size={16}/></div><div><b>VEXORA LABS</b><small>Primary workspace</small></div><ChevronDown size={15}/></div>
       <nav className="side-nav">
-        {groups.map(group => <div className="nav-group" key={group}><p>{group}</p>{navigation.filter(item => item.group === group).map(item => {
+        {groups.map(group => <div className="nav-group" key={group}><p>{group}</p>{visibleNavigation.filter(item => item.group === group).map(item => {
           const Icon = item.icon
           return <button key={item.label} className={`nav-item ${section === item.label ? 'active' : ''}`} onClick={() => { setSection(item.label); setMobileNav(false) }}><Icon size={17}/><span>{item.label}</span>{item.label === 'VPN Subscriptions' && <i className="nav-count">{subscriptions}</i>}</button>
         })}</div>)}
@@ -175,9 +181,10 @@ function App() {
       <header className="topbar"><div className="top-left"><button className="icon-btn mobile-menu" onClick={() => setMobileNav(true)}><Menu size={20}/></button><div className="crumb">Workspace <span>/</span> {section}</div></div><div className="top-actions"><div className="live-status"><i/> LIVE DATA</div><button className="icon-btn" title="Notifications"><Bell size={18}/></button><div className="top-avatar">{profile.display_name.slice(0,1).toUpperCase()}</div></div></header>
       <div className="page-content">
         {section === 'Overview' && <Dashboard revenue={revenue} expenses={expenses} customers={customers} subscriptions={subscriptions} salesCount={salesCount} loading={loading} onRefresh={loadWorkspace} />}
-        {section === 'Products' && <section className="content-section"><div className="page-heading"><div><p className="eyebrow">CATALOGUE MANAGEMENT</p><h1>Products</h1><p className="muted">Manage your services, packages and selling prices.</p></div><button className="primary-btn" onClick={() => setShowProduct(true)}><Plus size={17}/> Add product</button></div><div className="toolbar"><div className="search-box"><Search size={16}/><input placeholder="Search products…" value={search} onChange={e => setSearch(e.target.value)}/></div><span className="muted small-text">{products.length} products</span></div><div className="table-card"><table><thead><tr><th>PRODUCT</th><th>DIVISION</th><th>COST</th><th>SELLING PRICES</th><th>STATUS</th></tr></thead><tbody>{filteredProducts.map(product => <tr key={product.id}><td><div className="product-name"><div className="table-icon"><Box size={16}/></div><div><b>{product.name}</b><small>{product.sku}</small></div></div></td><td><span className="pill">{product.division}</span></td><td>{product.unit_cost == null ? <span className="muted">Not set</span> : money(Number(product.unit_cost))}</td><td><div className="price-chips">{prices.filter(price => price.product_id === product.id).map(price => <span key={price.id}>{price.label}: <b>{money(Number(price.amount))}</b></span>)}</div></td><td><span className={`status-pill ${product.is_active ? 'status-active' : 'status-muted'}`}>{product.is_active ? 'Active' : 'Inactive'}</span></td></tr>)}</tbody></table>{filteredProducts.length === 0 && <div className="empty-state">No products found.</div>}</div></section>}
+        {section === 'Products' && <section className="content-section"><div className="page-heading"><div><p className="eyebrow">CATALOGUE MANAGEMENT</p><h1>Products</h1><p className="muted">Manage your services, packages and selling prices.</p></div>{isCEO && <button className="primary-btn" onClick={() => { setEditingProduct(null); setShowProduct(true) }}><Plus size={17}/> Add product</button>}</div><div className="toolbar"><div className="search-box"><Search size={16}/><input placeholder="Search products…" value={search} onChange={e => setSearch(e.target.value)}/></div><span className="muted small-text">{products.length} products</span></div><div className="table-card"><table><thead><tr><th>PRODUCT</th><th>DIVISION</th><th>COST</th><th>SELLING PRICES</th><th>STATUS</th>{isCEO && <th>ACTIONS</th>}</tr></thead><tbody>{filteredProducts.map(product => <tr key={product.id}><td><div className="product-name"><div className="table-icon"><Box size={16}/></div><div><b>{product.name}</b><small>{product.sku}</small></div></div></td><td><span className="pill">{product.division}</span></td><td>{product.unit_cost == null ? <span className="muted">Not set</span> : money(Number(product.unit_cost))}</td><td><div className="price-chips">{prices.filter(price => price.product_id === product.id).map(price => <span key={price.id}>{price.label}: <b>{money(Number(price.amount))}</b></span>)}</div></td><td><span className={`status-pill ${product.is_active ? 'status-active' : 'status-muted'}`}>{product.is_active ? 'Active' : 'Inactive'}</span></td>{isCEO && <td><div className="row-actions"><button className="secondary-btn compact" onClick={() => { setEditingProduct(product); setShowProduct(true) }}>Edit</button><button className="secondary-btn compact" onClick={async () => { await supabase.from('products').update({is_active:!product.is_active}).eq('id',product.id); void loadWorkspace() }}>{product.is_active ? 'Archive' : 'Restore'}</button></div></td>}</tr>)}</tbody></table>{filteredProducts.length === 0 && <div className="empty-state">No products found.</div>}</div></section>}
         {section === 'Sales & Orders' && <SalesView/>}
         {section === 'Customers' && <CustomersView/>}
+        {section === 'Canva Customers' && <CanvaCustomersView/>}
         {section === 'VPN Subscriptions' && <VpnImportView/>}
         {section === 'Finance' && <FinanceView/>}
         {section === 'Expenses' && <ExpensesView/>}
@@ -186,7 +193,7 @@ function App() {
         {section === 'Settings' && <SettingsView/>}
       </div>
     </main>
-    {showProduct && <ProductModal onClose={() => setShowProduct(false)} onSaved={() => { setShowProduct(false); void loadWorkspace() }}/>}
+    {showProduct && isCEO && <ProductModal product={editingProduct} existingPrices={prices.filter(p => p.product_id === editingProduct?.id)} onClose={() => setShowProduct(false)} onSaved={() => { setShowProduct(false); setEditingProduct(null); void loadWorkspace() }}/ >}
   </div>
 }
 
@@ -209,32 +216,33 @@ function Dashboard({ revenue, expenses, customers, subscriptions, salesCount, lo
   </section>
 }
 
-function ProductModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
-  const [name, setName] = useState('')
-  const [sku, setSku] = useState('')
-  const [division, setDivision] = useState('OTHER')
-  const [priceLabel, setPriceLabel] = useState('')
-  const [amount, setAmount] = useState('')
-  const [cost, setCost] = useState('')
+function ProductModal({ product: editing, existingPrices, onClose, onSaved }: { product: Product | null; existingPrices: Price[]; onClose: () => void; onSaved: () => void }) {
+  const [name, setName] = useState(editing?.name ?? '')
+  const [sku, setSku] = useState(editing?.sku ?? '')
+  const [division, setDivision] = useState(editing?.division ?? 'OTHER')
+  const [priceLabel, setPriceLabel] = useState(existingPrices[0]?.label ?? '')
+  const [amount, setAmount] = useState(existingPrices[0] ? String(existingPrices[0].amount) : '')
+  const [cost, setCost] = useState(editing?.unit_cost == null ? '' : String(editing.unit_cost))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const save = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true); setError('')
-    const { data: product, error: productError } = await supabase.from('products').insert({
-      name: name.trim(), sku: sku.trim().toUpperCase(), division,
-      unit_cost: cost.trim() ? Number(cost) : null,
-    }).select().single()
+    const payload = { name: name.trim(), sku: sku.trim().toUpperCase(), division, unit_cost: cost.trim() ? Number(cost) : null }
+    const { data: product, error: productError } = editing
+      ? await supabase.from('products').update(payload).eq('id', editing.id).select().single()
+      : await supabase.from('products').insert(payload).select().single()
     if (productError || !product) { setError(productError?.message ?? 'Unable to create product'); setBusy(false); return }
     if (amount.trim()) {
+      if (editing) await supabase.from('product_prices').update({is_active:false,effective_until:new Date().toISOString().slice(0,10)}).eq('product_id',editing.id).eq('is_active',true)
       const { error: priceError } = await supabase.from('product_prices').insert({
-        product_id: product.id, price_code: sku.trim().toUpperCase() + '-BASE',
-        label: priceLabel.trim() || 'Standard', amount: Number(amount), currency_code: 'LKR',
+        product_id: product.id, price_code: sku.trim().toUpperCase() + '-' + Date.now(),
+        label: priceLabel.trim() || 'Standard', amount: Number(amount), currency_code: 'LKR', validity_days: 30,
       })
       if (priceError) { setError('Product saved, but price could not be saved: ' + priceError.message); setBusy(false); return }
     }
     onSaved()
   }
-  return <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}><form className="modal-card" onSubmit={save}><div className="modal-heading"><div><p className="eyebrow">CATALOGUE</p><h2>Add new product</h2></div><button type="button" className="icon-btn" onClick={onClose}><X size={18}/></button></div><label>Product name<input value={name} onChange={e => setName(e.target.value)} required placeholder="e.g. Canva Pro Access"/></label><div className="form-row"><label>SKU<input value={sku} onChange={e => setSku(e.target.value)} required placeholder="DIG-CANVA"/></label><label>Division<select value={division} onChange={e => setDivision(e.target.value)}><option value="VPN">VPN</option><option value="DIGITAL">Digital</option><option value="CLOTHING">Clothing</option><option value="OTHER">Other</option></select></label></div><div className="form-row"><label>Unit cost (LKR)<input type="number" min="0" step="0.01" value={cost} onChange={e => setCost(e.target.value)} placeholder="Leave blank if unknown"/></label><label>Initial selling price (LKR)<input type="number" min="0" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} placeholder="Optional"/></label></div><label>Price label<input value={priceLabel} onChange={e => setPriceLabel(e.target.value)} placeholder="Standard / 100 GB / Lifetime"/></label>{error && <p className="error-text">{error}</p>}<div className="modal-actions"><button type="button" className="secondary-btn" onClick={onClose}>Cancel</button><button className="primary-btn" disabled={busy}>{busy ? 'Saving…' : 'Save product'}</button></div></form></div>
+  return <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}><form className="modal-card" onSubmit={save}><div className="modal-heading"><div><p className="eyebrow">CATALOGUE</p><h2>{editing ? 'Edit product' : 'Add new product'}</h2></div><button type="button" className="icon-btn" onClick={onClose}><X size={18}/></button></div><label>Product name<input value={name} onChange={e => setName(e.target.value)} required placeholder="e.g. Canva Pro Access"/></label><div className="form-row"><label>SKU<input value={sku} onChange={e => setSku(e.target.value)} required placeholder="DIG-CANVA"/></label><label>Division<select value={division} onChange={e => setDivision(e.target.value)}><option value="VPN">VPN</option><option value="DIGITAL">Digital</option><option value="CLOTHING">Clothing</option><option value="OTHER">Other</option></select></label></div><div className="form-row"><label>Unit cost (LKR)<input type="number" min="0" step="0.01" value={cost} onChange={e => setCost(e.target.value)} placeholder="Leave blank if unknown"/></label><label>Initial selling price (LKR)<input type="number" min="0" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} placeholder="Optional"/></label></div><label>Price label<input value={priceLabel} onChange={e => setPriceLabel(e.target.value)} placeholder="Standard / 100 GB / Lifetime"/></label>{error && <p className="error-text">{error}</p>}<div className="modal-actions"><button type="button" className="secondary-btn" onClick={onClose}>Cancel</button><button className="primary-btn" disabled={busy}>{busy ? 'Saving…' : editing ? 'Save changes' : 'Save product'}</button></div></form></div>
 }
 
 export default App
