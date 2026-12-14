@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Copy, Download, Mail, Phone, Search, Users, RefreshCw } from 'lucide-react'
+import { Copy, Download, Search, Users, RefreshCw } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
 type CanvaCustomer = { id:string; customer_name:string; email:string; phone:string|null; purchase_date:string; expiry_date:string; renewal_status:string; created_at:string }
