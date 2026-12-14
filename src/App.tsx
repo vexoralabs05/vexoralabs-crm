@@ -90,7 +90,7 @@ function App() {
   const [customers, setCustomers] = useState(0)
   const [subscriptions, setSubscriptions] = useState(0)
   const [salesCount, setSalesCount] = useState(0)
-  const [selectedMonth, setSelectedMonth] = useState(new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Colombo'}).slice(0,7))
+  const [businessDate, setBusinessDate] = useState(new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Colombo'}))
   const [products, setProducts] = useState<Product[]>([])
   const [prices, setPrices] = useState<Price[]>([])
   const [showProduct, setShowProduct] = useState(false)
@@ -119,7 +119,7 @@ function App() {
   const loadWorkspace = useCallback(async () => {
     if (!session) return
     setLoading(true)
-    const [year, monthNumber] = selectedMonth.split('-').map(Number)
+    const [year, monthNumber] = businessDate.slice(0,7).split('-').map(Number)
     const monthFrom = new Date(Date.UTC(year, monthNumber - 1, 1)).toISOString().slice(0,10)
     const monthTo = new Date(Date.UTC(year, monthNumber, 1)).toISOString().slice(0,10)
     const [orders, expenseRows, customerRows, subscriptionRows, productRows, priceRows] = await Promise.all([
@@ -141,7 +141,7 @@ function App() {
     if (!productRows.error) setProducts(productRows.data ?? [])
     if (!priceRows.error) setPrices(priceRows.data ?? [])
     setLoading(false)
-  }, [session, selectedMonth])
+  }, [session, businessDate])
 
   useEffect(() => {
     let alive = true
@@ -163,6 +163,11 @@ function App() {
   }, [loadProfile])
 
   useEffect(() => { if (session && profile) void loadWorkspace() }, [session, profile, loadWorkspace])
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setBusinessDate(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Colombo' })), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   const signIn = async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password })
@@ -197,13 +202,13 @@ function App() {
           return <button key={item.label} className={`nav-item ${section === item.label ? 'active' : ''}`} onClick={() => { setSection(item.label); setMobileNav(false) }}><Icon size={17}/><span>{item.label}</span>{item.label === 'VPN Subscriptions' && <i className="nav-count">{subscriptions}</i>}</button>
         })}</div>)}
       </nav>
-      <div className="sidebar-bottom"><div className="secure-note"><ShieldCheck size={16}/><div><b>Secure workspace</b><small>Supabase protected</small></div></div><button className="profile-row" onClick={signOut}><div className="avatar">{profile.display_name.slice(0,1).toUpperCase()}</div><div className="profile-meta"><b>{profile.display_name}</b><small>{isCEO ? 'SUPER ADMIN' : profile.role}</small></div><LogOut size={16}/></button></div>
+      <div className="sidebar-bottom"><div className="secure-note"><ShieldCheck size={16}/><div><b>Secure workspace</b><small>Supabase protected</small></div></div><button className="profile-row" onClick={signOut}>{(() => { const photo = (session?.user.email ?? '').toLowerCase() === 'shenolperera5@gmail.com' ? '/shenol.jpg' : (session?.user.email ?? '').toLowerCase() === 'thenulvidusitha10@gmail.com' ? '/thenul.jpg' : ''; return photo ? <img className="avatar avatar-photo" src={photo} alt={profile.display_name}/> : <div className="avatar">{profile.display_name.slice(0,1).toUpperCase()}</div> })()}<div className="profile-meta"><b>{profile.display_name}</b><small>{isCEO ? 'SUPER ADMIN' : profile.role}</small></div><LogOut size={16}/></button></div>
     </aside>
 
     <main className="main-area">
-      <header className="topbar"><div className="top-left"><button className="icon-btn mobile-menu" onClick={() => setMobileNav(true)}><Menu size={20}/></button><div className="crumb">Workspace <span>/</span> {section}</div></div><div className="top-actions"><div className="live-status"><i/> LIVE DATA</div><button className="icon-btn" title="Notifications"><Bell size={18}/></button><div className="top-avatar">{profile.display_name.slice(0,1).toUpperCase()}</div></div></header>
+      <header className="topbar"><div className="top-left"><button className="icon-btn mobile-menu" onClick={() => setMobileNav(true)}><Menu size={20}/></button><div className="crumb">Workspace <span>/</span> {section}</div></div><div className="top-actions"><div className="live-status"><i/> LIVE DATA</div><button className="icon-btn" title="Notifications"><Bell size={18}/></button>{(() => { const photo = (session?.user.email ?? '').toLowerCase() === 'shenolperera5@gmail.com' ? '/shenol.jpg' : (session?.user.email ?? '').toLowerCase() === 'thenulvidusitha10@gmail.com' ? '/thenul.jpg' : ''; return photo ? <img className="top-avatar top-avatar-photo" src={photo} alt={profile.display_name}/> : <div className="top-avatar">{profile.display_name.slice(0,1).toUpperCase()}</div> })()}</div></header>
       <div className="page-content">
-        {section === 'Overview' && <Dashboard revenue={revenue} expenses={expenses} customers={customers} subscriptions={subscriptions} salesCount={salesCount} loading={loading} month={selectedMonth} onMonthChange={setSelectedMonth} onRefresh={loadWorkspace} />}
+        {section === 'Overview' && <Dashboard revenue={revenue} expenses={expenses} customers={customers} subscriptions={subscriptions} salesCount={salesCount} loading={loading} month={businessDate.slice(0,7)} onRefresh={loadWorkspace} />}
         {section === 'Products' && <section className="content-section"><div className="page-heading"><div><p className="eyebrow">CATALOGUE MANAGEMENT</p><h1>Products</h1><p className="muted">Manage your services, packages and selling prices.</p></div>{canCreateProduct && <button className="primary-btn" onClick={() => { setEditingProduct(null); setShowProduct(true) }}><Plus size={17}/> Add product</button>}</div><div className="toolbar"><div className="search-box"><Search size={16}/><input placeholder="Search products…" value={search} onChange={e => setSearch(e.target.value)}/></div><span className="muted small-text">{products.length} products</span></div><div className="table-card"><table><thead><tr><th>PRODUCT</th><th>DIVISION</th><th>COST</th><th>SELLING PRICES</th><th>STATUS</th>{canUpdateProduct && <th>ACTIONS</th>}</tr></thead><tbody>{filteredProducts.map(product => <tr key={product.id}><td><div className="product-name"><div className="table-icon"><Box size={16}/></div><div><b>{product.name}</b><small>{product.sku}</small></div></div></td><td><span className="pill">{product.division}</span></td><td>{product.unit_cost == null ? <span className="muted">Not set</span> : money(Number(product.unit_cost))}</td><td><div className="price-chips">{prices.filter(price => price.product_id === product.id).map(price => <span key={price.id}>{price.label}: <b>{money(Number(price.amount))}</b></span>)}</div></td><td><span className={`status-pill ${product.is_active ? 'status-active' : 'status-muted'}`}>{product.is_active ? 'Active' : 'Inactive'}</span></td>{canUpdateProduct && <td><div className="row-actions"><button className="secondary-btn compact" onClick={() => { setEditingProduct(product); setShowProduct(true) }}>Edit</button><button className="secondary-btn compact" onClick={async () => { await supabase.from('products').update({is_active:!product.is_active}).eq('id',product.id); void loadWorkspace() }}>{product.is_active ? 'Archive' : 'Restore'}</button></div></td>}</tr>)}</tbody></table>{filteredProducts.length === 0 && <div className="empty-state">No products found.</div>}</div></section>}
         {section === 'Sales & Orders' && <SalesView isSuperAdmin={isCEO}/>}
         {section === 'Customers' && <CustomersView/>}
@@ -221,8 +226,8 @@ function App() {
   </div>
 }
 
-function Dashboard({ revenue, expenses, customers, subscriptions, salesCount, loading, month, onMonthChange, onRefresh }: {
-  revenue: number; expenses: number; customers: number; subscriptions: number; salesCount: number; loading: boolean; month: string; onMonthChange: (month: string) => void; onRefresh: () => Promise<void>
+function Dashboard({ revenue, expenses, customers, subscriptions, salesCount, loading, month, onRefresh }: {
+  revenue: number; expenses: number; customers: number; subscriptions: number; salesCount: number; loading: boolean; month: string; onRefresh: () => Promise<void>
 }) {
   const net = revenue - expenses
   const cards = [
@@ -233,9 +238,9 @@ function Dashboard({ revenue, expenses, customers, subscriptions, salesCount, lo
   ]
   return <section className="content-section">
     <div className="page-heading"><div><p className="eyebrow">BUSINESS OVERVIEW</p><h1>Good to see you.</h1><p className="muted">Here is what is happening across VEXORA LABS.</p></div><button className="secondary-btn" onClick={() => void onRefresh()}><Activity size={16}/> {loading ? 'Refreshing…' : 'Refresh data'}</button></div>
-    <div className="analytics-filter panel month-toolbar"><label>Reporting month<input type="month" value={month} onChange={e=>onMonthChange(e.target.value)}/></label><span className="muted">Dashboard totals are scoped to {month}.</span></div>
+    <div className="analytics-filter panel month-toolbar"><span><b>Reporting month</b> · {new Date(month + '-01T00:00:00').toLocaleDateString('en', { month: 'long', year: 'numeric' })}</span><span className="muted">Automatically follows the Asia/Colombo business calendar.</span></div>
     <div className="metrics-grid">{cards.map(card => { const Icon = card.icon; return <div className="metric-card" key={card.label}><div className="metric-top"><span>{card.label}</span><div className={`metric-icon ${card.tone}`}><Icon size={18}/></div></div><strong>{card.value}</strong><small>{card.sub}</small></div> })}</div>
-    <div className="dashboard-grid"><div className="panel chart-panel"><div className="panel-heading"><div><h2>Financial snapshot</h2><p className="muted">Selected reporting month totals · LKR</p></div><span className="pill">{month}</span></div><div className="chart-summary"><div><small>Revenue</small><b>{money(revenue)}</b></div><div><small>Expenses</small><b>{money(expenses)}</b></div></div><div className="chart-wrap"><ResponsiveContainer width="100%" height="100%"><BarChart data={[{ name: 'Revenue', amount: revenue }, { name: 'Expenses', amount: expenses }, { name: 'Net result', amount: Math.max(0, net) }]} margin={{ top: 8, right: 10, left: 0, bottom: 0 }}><CartesianGrid stroke="#28282f" vertical={false}/><XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#8c8c98', fontSize: 11 }}/><YAxis axisLine={false} tickLine={false} tick={{ fill: '#8c8c98', fontSize: 10 }} tickFormatter={v => v >= 1000 ? `${v/1000}k` : String(v)}/><Tooltip contentStyle={{ background: '#19191f', border: '1px solid #34343d', borderRadius: 12 }} formatter={(value) => money(Number(value))}/><Bar dataKey="amount" fill="#e32932" radius={[6,6,0,0]} maxBarSize={48}/></BarChart></ResponsiveContainer></div></div>
+    <div className="dashboard-grid"><div className="panel chart-panel"><div className="panel-heading"><div><h2>Financial snapshot</h2><p className="muted">Current reporting month totals · LKR</p></div><span className="pill">{month}</span></div><div className="chart-summary"><div><small>Revenue</small><b>{money(revenue)}</b></div><div><small>Expenses</small><b>{money(expenses)}</b></div></div><div className="chart-wrap"><ResponsiveContainer width="100%" height="100%"><BarChart data={[{ name: 'Revenue', amount: revenue }, { name: 'Expenses', amount: expenses }, { name: 'Net result', amount: Math.max(0, net) }]} margin={{ top: 8, right: 10, left: 0, bottom: 0 }}><CartesianGrid stroke="#28282f" vertical={false}/><XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#8c8c98', fontSize: 11 }}/><YAxis axisLine={false} tickLine={false} tick={{ fill: '#8c8c98', fontSize: 10 }} tickFormatter={v => v >= 1000 ? `${v/1000}k` : String(v)}/><Tooltip contentStyle={{ background: '#19191f', border: '1px solid #34343d', borderRadius: 12 }} formatter={(value) => money(Number(value))}/><Bar dataKey="amount" fill="#e32932" radius={[6,6,0,0]} maxBarSize={48}/></BarChart></ResponsiveContainer></div></div>
       <div className="panel quick-panel"><div className="panel-heading"><div><h2>Business pulse</h2><p className="muted">Live workspace indicators</p></div><span className="pulse-dot"/></div><div className="pulse-row"><div className="pulse-icon"><ShoppingBag size={17}/></div><div><b>{salesCount} orders</b><small>Recorded sales</small></div><ArrowUpRight size={16}/></div><div className="pulse-row"><div className="pulse-icon"><Users size={17}/></div><div><b>{customers} customers</b><small>Customer records</small></div><ArrowUpRight size={16}/></div><div className="pulse-row"><div className="pulse-icon"><Wifi size={17}/></div><div><b>{subscriptions} active</b><small>VPN subscriptions</small></div><ArrowUpRight size={16}/></div><div className="pulse-note"><Clock3 size={15}/> Metrics update from Supabase when refreshed.</div></div></div>
     <div className="bottom-note"><ShieldCheck size={16}/><span>Financial figures are live database totals. Profit is provisional until product costs, refunds and accrual rules are fully configured.</span></div>
   </section>
