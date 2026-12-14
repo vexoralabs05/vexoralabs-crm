@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Activity, ArrowDownRight, CalendarDays, CircleDollarSign, Download, RefreshCw, TrendingUp, Users, Wallet } from 'lucide-react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { supabase } from '../lib/supabase'
+import BusinessGrowthView from './BusinessGrowthView'
 
 const money=(n:number)=>new Intl.NumberFormat('en-LK',{style:'currency',currency:'LKR',maximumFractionDigits:0}).format(n)
 const monthKey=(date:string)=>date.slice(0,7)
@@ -58,6 +59,7 @@ export default function AnalyticsView(){
  },[items,products])
  const exportCsv=()=>{const rows=[['Month','Sales LKR','Paid expenses LKR','Cash received LKR'],...trend.map(x=>[x.month,x.sales,x.expenses,x.cash])];const csv=rows.map(r=>r.join(',')).join('\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));const a=document.createElement('a');a.href=url;a.download='vexora-analytics.csv';a.click();URL.revokeObjectURL(url)}
  return <section className="content-section"><div className="page-heading"><div><p className="eyebrow">BUSINESS INTELLIGENCE</p><h1>Analytics & growth</h1><p className="muted">Performance, cash collection, customer acquisition and product mix.</p></div><div className="analytics-actions"><button className="secondary-btn" onClick={exportCsv}><Download size={15}/> Export CSV</button><button className="secondary-btn" onClick={()=>void load()}><RefreshCw size={15}/> Refresh</button></div></div>
+ <BusinessGrowthView/>
  <div className="analytics-filter panel"><label><CalendarDays size={14}/> From<input type="date" value={start} max={end} onChange={e=>setStart(e.target.value)}/></label><label>To<input type="date" value={end} min={start} onChange={e=>setEnd(e.target.value)}/></label><span className="muted">All figures are LKR · selected month range · month-by-month comparison</span></div>
  {error&&<p className="error-text">{error}</p>}
  <div className="metrics-grid analytics-metrics">
