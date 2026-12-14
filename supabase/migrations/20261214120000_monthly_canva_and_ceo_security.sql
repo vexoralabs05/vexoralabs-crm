@@ -33,14 +33,14 @@ alter table public.orders alter column month_key set not null;
 alter table public.expenses alter column month_key set not null;
 alter table public.customers alter column month_key set not null;
 create or replace function private.assign_vexora_month_key()
-returns trigger language plpgsql set search_path='' as $
+returns trigger language plpgsql set search_path='' as $$
 begin
   if tg_table_name='orders' then new.month_key:=to_char(new.order_date,'YYYY-MM');
   elsif tg_table_name='expenses' then new.month_key:=to_char(new.expense_date,'YYYY-MM');
   elsif tg_table_name='customers' then new.month_key:=to_char(new.created_at at time zone 'Asia/Colombo','YYYY-MM');
   end if;
   return new;
-end; $;
+end; $$;
 revoke all on function private.assign_vexora_month_key() from public,anon,authenticated;
 drop trigger if exists assign_month_key_orders on public.orders;
 create trigger assign_month_key_orders before insert or update of order_date on public.orders for each row execute function private.assign_vexora_month_key();
