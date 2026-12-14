@@ -114,7 +114,7 @@ function App() {
       setRevenue(valid.reduce((sum, row) => sum + Number(row.total_amount), 0))
       setSalesCount(valid.length)
     }
-    if (!expenseRows.error) setExpenses((expenseRows.data ?? []).filter(row => row.payment_status !== 'VOIDED').reduce((sum, row) => sum + Number(row.amount), 0))
+    if (!expenseRows.error) setExpenses((expenseRows.data ?? []).filter(row => row.payment_status === 'PAID').reduce((sum, row) => sum + Number(row.amount), 0))
     if (!customerRows.error) setCustomers(customerRows.count ?? 0)
     if (!subscriptionRows.error) setSubscriptions(subscriptionRows.count ?? 0)
     if (!productRows.error) setProducts(productRows.data ?? [])
