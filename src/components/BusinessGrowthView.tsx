@@ -51,8 +51,6 @@ type Snapshot = {
   netOperating: number
 }
 
-const emptySnapshot = (): Snapshot => ({ sales: 0, orders: 0, customers: 0, cash: 0, refunds: 0, expenses: 0, grossProfit: 0, costedLines: 0, uncostedLines: 0, averageOrder: 0, netCash: 0, netOperating: 0 })
-
 function calculateSnapshot(period: { start: string; end: string }, data: any[]): Snapshot {
   const [orders, payments, refunds, expenses, customers, items] = data
   const periodOrders = orders.filter((row: any) => row.order_date >= period.start && row.order_date < period.end && !['CANCELLED', 'DRAFT', 'VOIDED'].includes(row.status))
