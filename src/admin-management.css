@@ -1,0 +1,23 @@
+
+/* CEO-managed administrator access */
+.admin-create-panel form { display: grid; gap: 16px; }
+.permission-title { margin: 4px 0 0; font-size: 14px; color: var(--text-primary, #f5f5f5); }
+.permission-editor { border: 1px solid var(--border, #303039); border-radius: 12px; overflow: hidden; }
+.permission-head, .permission-row { display: grid; grid-template-columns: minmax(150px, 1fr) repeat(4, 76px); align-items: center; gap: 8px; padding: 10px 14px; }
+.permission-head { background: rgba(255,255,255,.035); color: var(--muted, #92929e); font-size: 10px; font-weight: 800; letter-spacing: .08em; }
+.permission-row { border-top: 1px solid var(--border, #303039); min-height: 42px; }
+.permission-row b { font-size: 12px; font-weight: 600; }
+.permission-check { display: flex; justify-content: center; cursor: pointer; }
+.permission-check input { width: 16px; height: 16px; accent-color: #e32932; cursor: pointer; }
+.permission-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 12px; border-top: 1px solid var(--border, #303039); }
+.admin-account { padding: 14px 0; border-top: 1px solid var(--border, #303039); }
+.admin-account-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.admin-account-head .team-info { flex: 1; min-width: 160px; }
+.admin-account-head .team-info small { overflow-wrap: anywhere; }
+.admin-account-head .status-pill { margin-left: auto; }
+@media (max-width: 640px) {
+  .permission-head, .permission-row { grid-template-columns: minmax(105px, 1fr) repeat(4, 42px); gap: 4px; padding: 9px 8px; }
+  .permission-head { font-size: 8px; }
+  .permission-row b { font-size: 10px; }
+  .admin-account-head .status-pill { margin-left: 0; }
+}
