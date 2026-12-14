@@ -63,3 +63,22 @@ Do not deploy the legacy Apps Script HTML as the production frontend. Legacy roo
 - [ ] Enable Supabase leaked-password protection in Authentication → Settings → Password Security.
 - [x] GitHub Actions TypeScript/Vite build check.
 - [ ] Complete RLS runtime tests and Cloudflare Pages deployment.
+
+
+## Cloudflare Pages production deployment
+
+The `Deploy CRM to Cloudflare Pages` workflow runs after every push to `main` and can also be started manually from GitHub Actions.
+
+Before the first deployment:
+
+1. Create a Cloudflare Pages project connected to this repository, or create an empty Pages project with the name you intend to use.
+2. In GitHub → Settings → Secrets and variables → Actions, add these repository secrets:
+   - `CLOUDFLARE_API_TOKEN`: API token with Cloudflare Pages edit permission for the target account.
+   - `CLOUDFLARE_ACCOUNT_ID`: Cloudflare account ID.
+   - `VITE_SUPABASE_URL`: `https://wytjckywezidzlzemgys.supabase.co`.
+   - `VITE_SUPABASE_PUBLISHABLE_KEY`: the Supabase publishable key from Project Settings → API Keys.
+3. Add this repository Actions variable:
+   - `CLOUDFLARE_PAGES_PROJECT`: exact Cloudflare Pages project name.
+4. Run the workflow from GitHub Actions and verify the deployed URL, login, and financial workflows.
+
+Only the Supabase publishable key belongs in the frontend build. Never add a Supabase service-role/secret key to Vite variables or expose it in browser code.
