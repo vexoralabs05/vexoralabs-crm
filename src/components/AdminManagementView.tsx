@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { FormEvent } from 'react'
 import { Mail, RefreshCw, Save, ShieldCheck, UserPlus, UserX, Users } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
@@ -58,7 +59,7 @@ export default function AdminManagementView() {
     setter(current => ({ ...current, [module]: { ...current[module], [action]: checked } }))
   }
 
-  const createAdmin = async (event: React.FormEvent) => {
+  const createAdmin = async (event: FormEvent) => {
     event.preventDefault(); setSaving(true); setError(''); setSuccess('')
     try {
       await invoke({ action: 'invite', email: email.trim(), display_name: name.trim(), permissions })
