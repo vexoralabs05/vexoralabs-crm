@@ -32,27 +32,11 @@ The initial schema is in `supabase/migrations/20261214000100_initial_schema.sql`
 Tables cover profiles, customers, products, product prices, orders, order items, payments, refunds, VPN subscriptions, expenses, financial transactions, VPN imports, activity logs and business settings.
 
 ## First two CEO accounts
-Public sign-up is intentionally not part of the app. Create the two users from Supabase Dashboard → Authentication → Users → Add user. Use each person's real email and a unique password; do not reuse passwords shared in earlier messages.
+Public sign-up is intentionally not part of the app. Create/invite only these users from Supabase Dashboard → Authentication → Users → Add user:
+- Shenol Perera — shenolperera5@gmail.com
+- Thenul Vidusitha — thenulvidusitha10@gmail.com
 
-Then run this in the Supabase SQL Editor, replacing the two email placeholders with the exact emails used above:
-
-```sql
-insert into public.profiles (id, display_name, role, is_active)
-select id, 'Shenol', 'CEO', true
-from auth.users
-where lower(email) = lower('SHENOL_EMAIL')
-on conflict (id) do update
-set display_name = excluded.display_name, role = 'CEO', is_active = true;
-
-insert into public.profiles (id, display_name, role, is_active)
-select id, 'Thenul', 'CEO', true
-from auth.users
-where lower(email) = lower('THENUL_EMAIL')
-on conflict (id) do update
-set display_name = excluded.display_name, role = 'CEO', is_active = true;
-```
-
-The profile table has no client-side insert/update policy. Provisioning it from the trusted Supabase SQL Editor prevents a user from granting themselves CEO access. Both CEO users share the same business workspace.
+A database trigger automatically creates an active CEO profile only when one of these exact allowlisted email addresses is inserted into Supabase Auth. No manual profile SQL is needed. Use unique passwords and invite links; never expose a service-role or secret key in the browser. Both CEO users share the same business workspace.
 
 ## Deployment
 Use Cloudflare Pages with:
@@ -68,8 +52,8 @@ Do not deploy the legacy Apps Script HTML as the production frontend. Legacy roo
 - [x] Generated TypeScript database types.
 - [x] React/Vite frontend scaffold and Supabase email/password login.
 - [x] Live dashboard totals and initial product catalogue view.
-- [ ] Provision the two CEO Auth users and profile rows.
+- [ ] Invite the two allowlisted CEO users through Supabase Auth.
 - [x] Transactional RPC workflows for orders, payments, refunds and expenses.\n- [x] Customer, sales and expense entry screens.
 - [x] VPN paste parser, duplicate checks, package-price matching and optional payment confirmation.
-- [ ] Build finance reports and test financial reconciliation.
+- [x] Finance reporting, analytics, monthly sales/cash/expense charts, customer acquisition and VPN subscription metrics.\n- [x] Searchable activity log with database audit triggers.\n- [x] Business settings and approved CEO roster.
 - [x] Supabase security lint: no current security findings after moving privileged implementations into the unexposed private schema.\n- [x] GitHub Actions TypeScript/Vite build check.\n- [ ] Complete RLS runtime tests and Cloudflare Pages deployment.
