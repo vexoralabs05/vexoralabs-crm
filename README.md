@@ -1,72 +1,65 @@
-# VEXORA Pro OS
+# VEXORA LABS CRM
 
-Google Apps Script hosted business management system with Google Sheets as its central database.
+VEXORA LABS Business Management & Finance OS. This branch is the Supabase-first rebuild of the former Google Apps Script / Google Sheets CRM.
 
-## Files to add to the Apps Script project
+## Stack
+- React + Vite + TypeScript
+- Supabase Auth + PostgreSQL
+- Row Level Security on all public application tables
+- LKR as the base currency
+- Cloudflare Pages deployment target (configure after CI passes)
 
-Create a new project at https://script.google.com and add these files using the exact names:
-- `Code.gs`
-- `Index.html`
-- `Stylesheet.html`
-- `JavaScript.html`
+## Supabase project
+- Project: `vexora-labs-crm`
+- Region: `ap-southeast-1` (Singapore)
+- Project ref: `wytjckywezidzlzemgys`
+- API URL: `https://wytjckywezidzlzemgys.supabase.co`
 
-Copy each matching file from this repository. The `backend/Code.gs` file is a legacy schema-only reference; the root `Code.gs` is the active backend.
+The browser app uses a Supabase publishable key only. Never expose a service-role or secret key in client code, `.env`, or GitHub.
 
-## First-time deployment
+## Local development
+1. Install Node.js 20 or later.
+2. Clone this repository and check out `feature/supabase-first`.
+3. Run `npm install`.
+4. Copy `.env.example` to `.env.local`.
+5. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` using the project's API URL and publishable key from Supabase Project Settings → API Keys.
+6. Run `npm run dev`.
+7. Run `npm run build` before deploying.
 
-1. Open **Project Settings → Script Properties** in Apps Script.
-2. Add `VEXORA_SETUP_KEY` with a long, random, one-time setup secret. Do not share it.
-3. In **Project Settings → Time zone**, select the business time zone.
-4. Deploy → **New deployment** → **Web app**.
-5. Execute as: **Me** (the spreadsheet owner).
-6. Set access to the audience who will use the CRM. The app has its own username/password authentication; the deployment owner must keep the spreadsheet private.
-7. Open the web app URL. The first-time setup screen requires the setup key and lets you create the first CEO account.
-8. Sign in, then use Settings → Account management to create the second CEO and the single Admin account.
+## Database
+The initial schema is in `supabase/migrations/20261214000100_initial_schema.sql`. It has been applied to the dedicated Supabase project. Generated TypeScript database types are in `src/types/database.ts`.
 
-The first CEO setup key is checked on the server and is not stored in the Users sheet. Once the first CEO is created, bootstrap is permanently disabled.
+Tables cover profiles, customers, products, product prices, orders, order items, payments, refunds, VPN subscriptions, expenses, financial transactions, VPN imports, activity logs and business settings.
 
-## Database structure
+## First two CEO accounts
+Public sign-up is intentionally not part of the app. Create/invite only these users from Supabase Dashboard → Authentication → Users → Add user:
+- Shenol Perera — shenolperera5@gmail.com
+- Thenul Vidusitha — thenulvidusitha10@gmail.com
 
-The script automatically creates a private Google Spreadsheet and stores its ID in Script Properties. It creates these tabs:
-- `Users`: user ID, username, salted password hash, salt, role, status, timestamps. **Plaintext passwords are never stored.**
-- `Customers`
-- `Subscriptions`
-- `Products`
-- `Sales`
-- `Expenses`
-- `Activity_Logs`
-- `Workspace`: settings and synchronization revision
+A database trigger automatically creates an active CEO profile only when one of these exact allowlisted email addresses is inserted into Supabase Auth. No manual profile SQL is needed. Use unique passwords and invite links; never expose a service-role or secret key in the browser. Both CEO users share the same business workspace.
 
-CRM records are stored in their respective tabs as JSON rows, so the original record fields remain intact while the app schema can evolve.
+## Deployment
+Use Cloudflare Pages with:
+- Build command: `npm run build`
+- Build output directory: `dist`
+- Environment variables: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`
 
-## Live synchronization
+Do not deploy the legacy Apps Script HTML as the production frontend. Legacy root files and `assets/` are retained temporarily as migration reference only.
 
-- Every CRM save writes the current records to Google Sheets.
-- Each signed-in browser checks for a newer cloud revision every 5 seconds.
-- Manual sync is available from the top bar.
-- A stale save is rejected and the client reloads the latest cloud version rather than silently overwriting newer data.
-- All server-side read/write functions validate the session token.
-
-## Authentication and roles
-
-- First account: CEO.
-- Maximum two active CEO accounts.
-- Maximum one active Admin account.
-- Only a CEO can create accounts.
-- Passwords require at least 12 characters and are salted + iteratively SHA-256 hashed.
-- Sessions expire after six hours.
-- Sign out invalidates the current session.
-
-## Important security notes
-
-- Keep the spreadsheet shared only with trusted owners. Do not publish the database spreadsheet.
-- Deploy the web app as **Execute as Me** so users do not need direct spreadsheet access.
-- Protect the Apps Script project and its Script Properties.
-- Use a unique setup key and strong, unique passwords.
-- Google Apps Script is suitable for this CRM's initial deployment, but it has quotas and execution limits. For high-volume multi-user use, move to a dedicated database and stronger identity provider.
-- Live sync uses polling (5 seconds), not instantaneous push notifications.
-- Make a spreadsheet backup before major changes.
-
-## Local development files
-
-The original static files under `assets/` are retained for reference. The Apps Script deployment uses the root HTML templates above.
+## Current implementation status
+- [x] Dedicated Supabase project created.
+- [x] Initial relational schema, RLS and starter VPN/Canva catalogue applied.
+- [x] Generated TypeScript database types.
+- [x] React/Vite frontend scaffold and Supabase email/password login.
+- [x] Live dashboard totals and initial product catalogue view.
+- [ ] Invite the two allowlisted CEO users through Supabase Auth.
+- [x] Transactional RPC workflows for orders, payments, refunds and expenses.
+- [x] Customer, sales and expense entry screens.
+- [x] VPN paste parser, duplicate checks, package-price matching and optional payment confirmation.
+- [x] Finance reporting, analytics, monthly sales/cash/expense charts, customer acquisition and VPN subscription metrics.
+- [x] Searchable activity log with database audit triggers.
+- [x] Business settings and approved CEO roster.
+- [x] Supabase security and performance checks completed; no critical findings.
+- [ ] Enable Supabase leaked-password protection in Authentication → Settings → Password Security.
+- [x] GitHub Actions TypeScript/Vite build check.
+- [ ] Complete RLS runtime tests and Cloudflare Pages deployment.
