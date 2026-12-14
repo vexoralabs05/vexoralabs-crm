@@ -10,3 +10,4 @@
 @media(max-width:620px){.inline-form{grid-template-columns:1fr;padding:14px}.inline-form>*{grid-column:1/-1}.finance-note{align-items:flex-start;flex-direction:column}.vpn-grid .panel{padding:14px}}
 
 .vpn-confirm{display:grid;gap:10px;margin-top:15px}.vpn-confirm .check-label{display:flex;align-items:center;gap:9px;color:#ccc;font-size:10px}.vpn-confirm input[type=checkbox]{width:15px;height:15px;accent-color:#e32932}.vpn-confirm label:not(.check-label){display:flex;flex-direction:column;gap:7px;color:#c6c6ce;font-size:10px}.vpn-confirm select{background:#111116;border:1px solid #34343c;border-radius:8px;padding:10px;color:white}.success-text{color:#65d7a8;font-size:11px}
+.vpn-subscriptions{margin-top:16px}.vpn-subscriptions table{min-width:760px}
