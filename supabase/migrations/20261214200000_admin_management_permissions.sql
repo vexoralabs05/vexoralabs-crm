@@ -233,7 +233,7 @@ returns uuid
 language plpgsql
 security invoker
 set search_path = ''
-as $
+as $function$
 begin
   if not private.has_admin_permission('sales_orders','create') then
     raise exception 'Sales & Orders create permission required' using errcode = '42501';
@@ -243,7 +243,7 @@ begin
     p_payment_method,p_payment_reference,p_order_date
   );
 end;
-$;
+$function$;
 
 create or replace function public.import_vpn_sale(
   p_provider_order_id text,
@@ -261,7 +261,7 @@ returns uuid
 language plpgsql
 security invoker
 set search_path = ''
-as $
+as $function$
 begin
   if not private.has_admin_permission('vpn_subscriptions','create') then
     raise exception 'VPN Subscriptions create permission required' using errcode = '42501';
@@ -271,7 +271,7 @@ begin
     p_data_allowance,p_expiry_date,p_usage_url,p_raw_text,p_payment_received,p_payment_method
   );
 end;
-$;
+$function$;
 
 comment on function public.create_order_with_items(text,uuid,jsonb,numeric,numeric,text,text,date)
   is 'Permission-checked entry point for creating a sale. Requires sales_orders.create.';
