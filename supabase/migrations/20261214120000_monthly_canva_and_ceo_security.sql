@@ -67,6 +67,11 @@ create table if not exists public.canva_customers (
 );
 create index if not exists canva_customers_expiry_idx on public.canva_customers(expiry_date);
 create index if not exists canva_customers_email_idx on public.canva_customers(lower(email));
+create or replace view public.canva_customer_renewals with (security_invoker=true) as
+select id,order_id,customer_id,customer_name,email,phone,purchase_date,expiry_date,
+  case when expiry_date < current_date then 'Expired' when expiry_date <= current_date + 7 then 'Expiring Soon' else 'Active' end as renewal_status,
+  created_at,updated_at
+from public.canva_customers;
 alter table public.canva_customers enable row level security;
 drop policy if exists canva_customers_ceo_all on public.canva_customers;
 create policy canva_customers_ceo_all on public.canva_customers for all to authenticated
