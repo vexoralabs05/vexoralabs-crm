@@ -24,6 +24,7 @@ function sanitizePermissions(input: unknown): PermissionMap {
       ? source[moduleName] as Record<string, unknown> : {};
     result[moduleName] = {};
     for (const action of ACTIONS) result[moduleName][action] = raw[action] === true;
+    if (result[moduleName].create || result[moduleName].update || result[moduleName].delete) result[moduleName].view = true;
   }
   // Sale editing, cancellation and deletion remain CEO-only audited workflows.
   result.sales_orders.update = false;
