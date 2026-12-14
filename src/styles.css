@@ -145,3 +145,8 @@ tr:hover td{background:rgba(255,255,255,.018)}
   .metric-card,.panel,.table-card{transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease}
   .metric-card:hover{transform:translateY(-2px)}
 }
+
+/* CEO identity photos */
+.avatar-photo,.top-avatar-photo,.team-avatar-photo{object-fit:cover;overflow:hidden;border:1px solid rgba(190,226,237,.22);padding:0;background:rgba(12,20,26,.8)}
+.avatar-photo{border-radius:10px}.top-avatar-photo{border-radius:50%}.team-avatar-photo{width:38px;height:38px;border-radius:12px;flex:0 0 auto}
+.analytics-filter.month-toolbar{align-items:center}
