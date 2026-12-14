@@ -192,7 +192,7 @@ function Dashboard({ revenue, expenses, customers, subscriptions, salesCount, lo
   const cards = [
     { label: 'Total revenue', value: money(revenue), sub: `${salesCount} recorded orders`, icon: CircleDollarSign, tone: 'red' },
     { label: 'Operating expenses', value: money(expenses), sub: 'Paid expenses', icon: Wallet, tone: 'orange' },
-    { label: 'Net operating result', value: money(net), sub: 'Revenue less paid expenses', icon: ChartNoAxesCombined, tone: net >= 0 ? 'green' : 'orange' },
+    { label: 'Provisional result', value: money(net), sub: 'Revenue less recorded expenses', icon: ChartNoAxesCombined, tone: net >= 0 ? 'green' : 'orange' },
     { label: 'Active customers', value: customers.toLocaleString(), sub: `${subscriptions} active VPN subscriptions`, icon: Users, tone: 'blue' },
   ]
   return <section className="content-section">
