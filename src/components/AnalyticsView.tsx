@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Activity, ArrowDownRight, ArrowUpRight, CalendarDays, CircleDollarSign, Download, RefreshCw, TrendingUp, Users, Wallet } from 'lucide-react'
+import { Activity, ArrowDownRight, CalendarDays, CircleDollarSign, Download, RefreshCw, TrendingUp, Users, Wallet } from 'lucide-react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { supabase } from '../lib/supabase'
 
-type Row={date:string;amount:number}
 const money=(n:number)=>new Intl.NumberFormat('en-LK',{style:'currency',currency:'LKR',maximumFractionDigits:0}).format(n)
 const monthKey=(date:string)=>date.slice(0,7)
 const monthLabel=(key:string)=>new Date(key+'-01T00:00:00').toLocaleDateString('en',{month:'short',year:'2-digit'})
