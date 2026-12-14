@@ -101,34 +101,47 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    if (action === "invite") {
+    if (action === "create_admin") {
       const email = String(body.email ?? "").trim().toLowerCase();
       const displayName = String(body.display_name ?? "").trim();
+      const password = String(body.password ?? "");
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Enter a valid email address" }, 400);
       if (!displayName || displayName.length > 100) return json({ error: "Enter a name (maximum 100 characters)" }, 400);
       if (CEO_EMAILS.has(email)) return json({ error: "This email is reserved for a protected CEO account" }, 409);
+      if (password.length < 12 || !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/[0-9]/.test(password) || !/[^A-Za-z0-9]/.test(password)) {
+        return json({ error: "Password must be at least 12 characters and include uppercase, lowercase, number and symbol" }, 400);
+      }
 
-      const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
-        data: { display_name: displayName },
+      const { data: created, error: createError } = await admin.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+        user_metadata: { display_name: displayName },
       });
-      if (inviteError || !invited.user) return json({ error: inviteError?.message ?? "Invitation could not be created" }, 400);
+      if (createError || !created.user) return json({ error: createError?.message ?? "Administrator account could not be created" }, 400);
 
-      const { error: upsertProfileError } = await admin.from("profiles").upsert({
-        id: invited.user.id, display_name: displayName, role: "ADMIN", is_active: true,
-      });
-      if (upsertProfileError) throw upsertProfileError;
+      try {
+        const { error: profileUpsertError } = await admin.from("profiles").upsert({
+          id: created.user.id, display_name: displayName, role: "ADMIN", is_active: true,
+        });
+        if (profileUpsertError) throw profileUpsertError;
 
-      const cleanPermissions = sanitizePermissions(body.permissions);
-      const { error: permissionUpsertError } = await admin.from("admin_permissions").upsert({
-        user_id: invited.user.id, permissions: cleanPermissions, updated_by: actor.id, updated_at: new Date().toISOString(),
-      });
-      if (permissionUpsertError) throw permissionUpsertError;
+        const cleanPermissions = sanitizePermissions(body.permissions);
+        const { error: permissionUpsertError } = await admin.from("admin_permissions").upsert({
+          user_id: created.user.id, permissions: cleanPermissions, updated_by: actor.id, updated_at: new Date().toISOString(),
+        });
+        if (permissionUpsertError) throw permissionUpsertError;
 
-      await admin.from("activity_logs").insert({
-        actor_id: actor.id, action: "ADMIN_INVITED", module: "ADMIN MANAGEMENT",
-        record_id: invited.user.id, details: { email, display_name: displayName },
-      });
-      return json({ success: true, message: "Admin invitation sent", user_id: invited.user.id });
+        await admin.from("activity_logs").insert({
+          actor_id: actor.id, action: "ADMIN_CREATED", module: "ADMIN MANAGEMENT",
+          record_id: created.user.id, details: { email, display_name: displayName, permissions: cleanPermissions },
+        });
+      } catch (setupError) {
+        await admin.auth.admin.deleteUser(created.user.id);
+        throw setupError;
+      }
+
+      return json({ success: true, message: "Admin account created", user_id: created.user.id });
     }
 
     if (action === "update_permissions") {

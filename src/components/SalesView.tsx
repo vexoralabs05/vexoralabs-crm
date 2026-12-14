@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import { CalendarDays, Edit3, Plus, Search, ShoppingBag, Trash2, X } from 'lucide-react'
+import { Edit3, Plus, Search, ShoppingBag, Trash2, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import type { Tables } from '../types/database'
 
@@ -8,12 +8,12 @@ type Customer=Tables<'customers'>;type Product=Tables<'products'>;type Price=Tab
 const money=(n:number)=>new Intl.NumberFormat('en-LK',{style:'currency',currency:'LKR',maximumFractionDigits:0}).format(n)
 const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Colombo'})
 const code=()=> 'VX-'+crypto.randomUUID().slice(0,8).toUpperCase()
-const monthNow=()=>today().slice(0,7)
 const bounds=(v:string)=>{const [y,m]=v.split('-').map(Number);return{from:new Date(Date.UTC(y,m-1,1)).toISOString().slice(0,10),to:new Date(Date.UTC(y,m,1)).toISOString().slice(0,10)}}
 
 export default function SalesView({isSuperAdmin=false}:{isSuperAdmin?:boolean}){
  const [orders,S]=useState<Order[]>([]),[items,SI]=useState<Item[]>([]),[customers,SC]=useState<Customer[]>([]),[products,SP]=useState<Product[]>([]),[prices,SR]=useState<Price[]>([]),[payments,SM]=useState<Payment[]>([])
- const [month,setMonth]=useState(monthNow()),[search,setSearch]=useState(''),[open,setOpen]=useState(false),[editing,setEditing]=useState<Order|null>(null)
+ const [businessDate,setBusinessDate]=useState(today()),[search,setSearch]=useState(''),[open,setOpen]=useState(false),[editing,setEditing]=useState<Order|null>(null)
+ const month=businessDate.slice(0,7)
  const [customerId,setCustomerId]=useState(''),[customerName,setCustomerName]=useState(''),[phone,setPhone]=useState(''),[email,setEmail]=useState('')
  const [productId,setProductId]=useState(''),[priceId,setPriceId]=useState(''),[qty,setQty]=useState('1'),[unitPrice,setUnitPrice]=useState(''),[lkIp,setLkIp]=useState(false)
  const [saleDate,setSaleDate]=useState(today()),[dueDate,setDueDate]=useState(''),[discount,setDiscount]=useState('0'),[received,setReceived]=useState(''),[method,setMethod]=useState('CASH'),[reference,setReference]=useState(''),[notes,setNotes]=useState('')
@@ -27,6 +27,7 @@ export default function SalesView({isSuperAdmin=false}:{isSuperAdmin?:boolean}){
   S(o.data??[]);SI(i.data??[]);SC(c.data??[]);SP(p.data??[]);SR(r.data??[]);SM(m.data??[])
  }
  useEffect(()=>{void load()},[month])
+ useEffect(()=>{const timer=window.setInterval(()=>setBusinessDate(today()),60_000);return()=>window.clearInterval(timer)},[])
  const selected=prices.find(x=>x.id===priceId&&x.product_id===productId),product=products.find(x=>x.id===productId)
  const productPrices=prices.filter(x=>x.product_id===productId)
  const price=Number(unitPrice||0)+(lkIp&&product?.division==='VPN'?150:0),subtotal=price*Number(qty||0),total=Math.max(0,subtotal-Number(discount||0))
@@ -56,7 +57,7 @@ export default function SalesView({isSuperAdmin=false}:{isSuperAdmin?:boolean}){
  const cancel=async(o:Order)=>{const reason=window.prompt('Cancellation reason (optional):','');if(reason===null)return;setBusy(true);const {error}=await(supabase as any).rpc('cancel_order',{p_order_id:o.id,p_reason:reason||null});if(error)setError(error.message);else{setNotice(o.order_number+' cancelled. Payment history retained.');await load()}setBusy(false)}
  return <section className="content-section">
   <div className="page-heading"><div><p className="eyebrow">REVENUE OPERATIONS</p><h1>Sales & Orders</h1><p className="muted">Product-first sales, customer details, payments and outstanding balances.</p></div><button className="primary-btn" onClick={()=>{reset();setOpen(v=>!v)}}><Plus size={16}/> New sale</button></div>
-  <div className="analytics-filter panel month-toolbar"><label><CalendarDays size={14}/> Reporting month<input type="month" value={month} onChange={e=>setMonth(e.target.value)}/></label><span className="muted">{orders.length} orders in {month}</span></div>
+  <div className="analytics-filter panel month-toolbar"><span><b>Current month</b> · {new Date(month+'-01T00:00:00').toLocaleDateString('en',{month:'long',year:'numeric'})}</span><span className="muted">{orders.length} orders · Automatically rolls over each month</span></div>
   {notice&&<div className="notice">{notice}<button className="icon-btn" onClick={()=>setNotice('')}><X size={14}/></button></div>}{error&&<p className="error-text">{error}</p>}
   {open&&<form className="panel inline-form sale-form" onSubmit={save}>
    <div className="sale-form-heading"><div><p className="eyebrow">{editing?'SUPER ADMIN · EDIT SALE':'NEW TRANSACTION'}</p><h2>{editing?'Edit '+editing.order_number:'Create a sale'}</h2><p className="muted">Select a product first. Its available packages and prices will appear below.</p></div><button type="button" className="icon-btn" onClick={()=>{setOpen(false);reset()}}><X size={18}/></button></div>
@@ -64,7 +65,7 @@ export default function SalesView({isSuperAdmin=false}:{isSuperAdmin?:boolean}){
    <label>2 · Package / plan<select value={priceId} onChange={e=>{setPriceId(e.target.value);const p=prices.find(x=>x.id===e.target.value);setUnitPrice(p?String(p.amount):'')}} required disabled={!productId}><option value="">Select package</option>{productPrices.map(p=><option key={p.id} value={p.id}>{p.label} · {money(Number(p.amount))}{p.data_allowance?' · '+p.data_allowance:''}{p.validity_days?' · '+p.validity_days+' days':''}</option>)}</select></label>
    <div className="sale-customer-block"><p className="eyebrow">{editing?'LINKED CUSTOMER':'NEW CUSTOMER RECORD'}</p>{editing?(()=>{const c=customers.find(x=>x.id===customerId);return <div className="sale-product-details"><b>{c?.name||'Customer record unavailable'}</b><span>{c?.phone||'No phone'} · {c?.email||'No email'}</span><small>This sale remains linked to its original customer. Editing this sale will not create another customer.</small></div>})():<><label>Customer name<input value={customerName} onChange={e=>setCustomerName(e.target.value)} required placeholder="Enter customer name"/></label><label>Phone number<input value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+94…"/></label><label>Email address<input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Optional, required for Canva"/></label><small className="muted">A new customer record will be created automatically for every new sale. Existing customers are not selected or merged.</small></>}</div>
    {product&&<div className="sale-product-details"><b>{product.name}</b><span>{product.division} · {product.sku}</span>{product.description&&<small>{product.description}</small>}{product.unit_cost!==null&&<small>Unit cost: {money(Number(product.unit_cost))}</small>}</div>}
-   <label>Sale date<input type="date" value={saleDate} onChange={e=>setSaleDate(e.target.value)} required/></label>
+   <label>Order placement date<input type="date" value={saleDate} onChange={e=>setSaleDate(e.target.value)} required/><small className="muted">Defaults to today in Sri Lanka time. You can edit this date when recording a backdated or corrected order.</small></label>
    <label>Unit selling price (LKR)<input type="number" min="0" step="0.01" value={unitPrice} onChange={e=>setUnitPrice(e.target.value)} disabled={!selected} required/><small className="muted">Auto-filled from package; editable for custom pricing.</small></label>
    {product?.division==='VPN'&&<label className="check-label lk-ip-toggle"><input type="checkbox" checked={lkIp} onChange={e=>setLkIp(e.target.checked)}/> Sri Lankan IP add-on <b>+ LKR 150</b></label>}
    <label>Quantity<input type="number" min="1" step="1" value={qty} onChange={e=>setQty(e.target.value)} required/></label>
