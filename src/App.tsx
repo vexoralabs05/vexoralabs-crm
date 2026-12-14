@@ -209,26 +209,6 @@ function Dashboard({ revenue, expenses, customers, subscriptions, salesCount, lo
   </section>
 }
 
-function ModulePlaceholder({ section }: { section: Section }) {
-  const details: Record<Section, string> = {
-    Overview: '', 'Sales & Orders': 'Create orders, record payments and review outstanding balances.',
-    Customers: 'Customer profiles, contact details and complete purchase history.',
-    Products: '', 'VPN Subscriptions': 'Import panel order text, preview extracted fields and monitor expiry dates.',
-    Finance: 'Revenue, cash received, refunds, operating costs and profit reports.',
-    Expenses: 'Record server, software, marketing and operational expenses.',
-    Analytics: 'Track monthly revenue, customer growth, product performance and retention.',
-    'Activity Log': 'Review administrative actions and important changes.',
-    Settings: 'Manage business preferences and administrator access.',
-  }
-  const icons: Record<Section, typeof Box> = {
-    Overview: LayoutDashboard, 'Sales & Orders': ShoppingBag, Customers: Users, Products: Package,
-    'VPN Subscriptions': Wifi, Finance: Wallet, Expenses: CreditCard, Analytics: ChartNoAxesCombined,
-    'Activity Log': Activity, Settings,
-  }
-  const Icon = icons[section]
-  return <section className="content-section"><div className="page-heading"><div><p className="eyebrow">VEXORA LABS · WORKSPACE</p><h1>{section}</h1><p className="muted">{details[section]}</p></div></div><div className="coming-card"><div className="coming-icon"><Icon size={26}/></div><h2>{section} module</h2><p>This module is in the implementation queue. The Supabase database foundation is ready; the next step is wiring this workflow to validated database operations.</p><span className="pill">DATABASE CONNECTED</span></div></section>
-}
-
 function ProductModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const [name, setName] = useState('')
   const [sku, setSku] = useState('')
