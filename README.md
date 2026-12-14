@@ -69,7 +69,7 @@ Do not deploy the legacy Apps Script HTML as the production frontend. Legacy roo
 - [x] React/Vite frontend scaffold and Supabase email/password login.
 - [x] Live dashboard totals and initial product catalogue view.
 - [ ] Provision the two CEO Auth users and profile rows.
-- [ ] Complete CRUD and transactional RPC workflows for orders, payments, refunds and expenses.
-- [ ] Implement VPN paste parser with duplicate checks and price confirmation.
+- [x] Transactional RPC workflows for orders, payments, refunds and expenses.\n- [x] Customer, sales and expense entry screens.
+- [x] VPN paste parser, duplicate checks, package-price matching and optional payment confirmation.
 - [ ] Build finance reports and test financial reconciliation.
-- [ ] Complete RLS tests, CI and Cloudflare Pages deployment.
+- [x] Supabase security lint: no current security findings after moving privileged implementations into the unexposed private schema.\n- [x] GitHub Actions TypeScript/Vite build check.\n- [ ] Complete RLS runtime tests and Cloudflare Pages deployment.
