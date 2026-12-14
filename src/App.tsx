@@ -15,6 +15,9 @@ import SalesView from './components/SalesView'
 import ExpensesView from './components/ExpensesView'
 import FinanceView from './components/FinanceView'
 import VpnImportView from './components/VpnImportView'
+import AnalyticsView from './components/AnalyticsView'
+import ActivityLogView from './components/ActivityLogView'
+import SettingsView from './components/SettingsView'
 
 type Profile = { display_name: string; role: string; is_active: boolean }
 type Product = Tables<'products'>
@@ -178,7 +181,9 @@ function App() {
         {section === 'VPN Subscriptions' && <VpnImportView/>}
         {section === 'Finance' && <FinanceView/>}
         {section === 'Expenses' && <ExpensesView/>}
-        {['Analytics','Activity Log','Settings'].includes(section) && <ModulePlaceholder section={section}/>} 
+        {section === 'Analytics' && <AnalyticsView/>}
+        {section === 'Activity Log' && <ActivityLogView/>}
+        {section === 'Settings' && <SettingsView/>}
       </div>
     </main>
     {showProduct && <ProductModal onClose={() => setShowProduct(false)} onSaved={() => { setShowProduct(false); void loadWorkspace() }}/>}
