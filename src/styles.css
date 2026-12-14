@@ -42,3 +42,17 @@ body{background:radial-gradient(ellipse at 80% -15%,rgba(0,229,255,.09),transpar
 
 .copy-cell{display:flex;align-items:center;gap:6px;max-width:260px}.copy-cell span{overflow-wrap:anywhere}.month-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px}.month-toolbar label{display:flex;align-items:center;gap:8px;color:#b8c4ca;font-size:10px}.month-toolbar input{background:#11171a;border:1px solid #35434a;border-radius:8px;padding:8px;color:#eafcff;font-size:10px}.status-warning{background:rgba(255,178,77,.13);color:#ffc16e}.lk-ip-toggle{display:flex!important;flex-direction:row!important;align-items:center;gap:9px!important;padding:11px 12px;background:rgba(0,229,255,.06);border:1px solid rgba(0,229,255,.2);border-radius:9px}.lk-ip-toggle input{width:15px;accent-color:#00e5ff}.lk-ip-toggle b{color:#70efff}.inline-form small{font-size:9px}.month-toolbar .muted{font-size:10px}
 @media(max-width:620px){.month-toolbar{align-items:flex-start;flex-direction:column}.month-toolbar label{width:100%;justify-content:space-between}.month-toolbar input{width:65%}}
+
+
+/* Sales workflow refinements */
+.sale-form-heading{grid-column:1/-1;display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding-bottom:10px;border-bottom:1px solid #303039}
+.sale-form-heading h2{font-size:18px;margin:4px 0}
+.sale-product-details{grid-column:1/-1;display:flex;flex-direction:column;gap:5px;padding:12px 14px;background:rgba(0,229,255,.055);border:1px solid rgba(0,229,255,.16);border-radius:10px}
+.sale-product-details b{color:#effcff;font-size:12px}.sale-product-details span,.sale-product-details small{color:#93a5ad;font-size:10px}
+.sale-form textarea{width:100%;background:#111116;border:1px solid #34343c;border-radius:8px;padding:11px 12px;color:#fff;resize:vertical;font:11px inherit;min-width:0}
+.sale-form label:has(textarea){grid-column:1/-1}
+.sale-total{flex-wrap:wrap;gap:8px}.sale-total small{flex-basis:100%;font-size:9px;color:#a9a9b2}
+.danger-btn{color:#ff969b!important;border-color:rgba(255,90,100,.25)!important}
+.balance-due{color:#ffbf74}
+.success-notice{display:flex;justify-content:space-between;align-items:center;color:#8ee7c3;border:1px solid rgba(85,201,155,.2);background:rgba(85,201,155,.07);padding:10px 13px;border-radius:9px;margin-bottom:14px}
+@media(max-width:620px){.sale-form-heading{align-items:flex-start}.sale-total{align-items:flex-start}}
