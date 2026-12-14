@@ -1,4 +1,10 @@
 -- VEXORA CRM: monthly reporting, Canva renewal ledger and CEO-only financial controls
+insert into public.profiles(id,display_name,role,is_active)
+select u.id, case lower(u.email) when 'shenolperera5@gmail.com' then 'Shenol Perera' else 'Thenul Vidusitha' end, 'CEO', true
+from auth.users u
+where lower(u.email) in ('shenolperera5@gmail.com','thenulvidusitha10@gmail.com')
+on conflict (id) do update set display_name=excluded.display_name, role='CEO', is_active=true, updated_at=now();
+
 create or replace function private.is_vexora_ceo()
 returns boolean
 language sql
@@ -72,24 +78,6 @@ revoke all on function private.capture_canva_customer() from public, anon, authe
 drop trigger if exists capture_canva_customer_after_order_item on public.order_items;
 create trigger capture_canva_customer_after_order_item after insert on public.order_items
 for each row execute function private.capture_canva_customer();
-
-create or replace function private.refresh_canva_renewal_status()
-returns trigger language plpgsql security definer set search_path=''
-as $$
-begin
-  update public.canva_customers
-  set renewal_status = case
-    when expiry_date < current_date then 'Expired'
-    when expiry_date <= current_date + 7 then 'Expiring Soon'
-    else 'Active' end,
-    updated_at = now()
-  where id = new.id;
-  return new;
-end;
-$$;
-drop trigger if exists refresh_canva_status_on_update on public.canva_customers;
-create trigger refresh_canva_status_on_update before update on public.canva_customers
-for each row execute function private.refresh_canva_renewal_status();
 
 -- Remove broad shared-write policies and replace them with role-aware policies.
 drop policy if exists business_settings_shared_access on public.business_settings;
