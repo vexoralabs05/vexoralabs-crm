@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Mail, RefreshCw, Save, ShieldCheck, UserPlus, UserX, Users } from 'lucide-react'
+import { Mail, RefreshCw, Save, ShieldCheck, UserPlus, Users } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
 const MODULES = [
