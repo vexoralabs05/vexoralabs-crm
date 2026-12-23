@@ -19,7 +19,7 @@ function parse(raw:string):Parsed{
 const example='Order: U4BUPV — Dilmith\nPackage: DIALOG ZOOM 298/724 (ROUTER)\nData: 100 GB\nExpires: 13 Jan 2027\nUsage link: https://sg8.n-x-p.store:2087/sub/example'
 export default function VpnImportView(){
  const [raw,setRaw]=useState('')
- const [paid,setPaid]=useState(true)]
+ const [paid,setPaid]=useState(true)
  const [paymentMethod,setPaymentMethod]=useState('OTHER')
  const [saving,setSaving]=useState(false)
  const [error,setError]=useState('')
