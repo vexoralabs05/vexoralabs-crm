@@ -74,7 +74,7 @@ export default function SalesView({isSuperAdmin=false}:{isSuperAdmin?:boolean}){
    <label>Discount (LKR)<input type="number" min="0" step="0.01" value={discount} onChange={e=>setDiscount(e.target.value)}/></label>
    <label>Amount received now (LKR)<input type="number" min="0" step="0.01" value={received} onChange={e=>{setReceivedEdited(true);setReceived(e.target.value)}} placeholder="0 if unpaid"/></label>
    <label>Payment method<select value={method} onChange={e=>setMethod(e.target.value)}><option>CASH</option><option>BANK TRANSFER</option><option>CARD</option><option>ONLINE</option><option>OTHER</option></select></label>
-   <details style={{gridColumn:'1 / -1'}}><summary>More options</summary><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:'12px'}}><label>Payment reference><input value={reference} onChange={e=>setReference(e.target.value)} placeholder="Optional"/></label>
+   <details style={{gridColumn:'1 / -1'}}><summary>More options</summary><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:'12px'}}><label>Payment reference<input value={reference} onChange={e=>setReference(e.target.value)} placeholder="Optional"/></label>
    <label>Due date<input type="date" value={dueDate} onChange={e=>setDueDate(e.target.value)}/></label>
    <label>Notes<textarea value={notes} onChange={e=>setNotes(e.target.value)} rows={2}/></label></div></details>
    <div className="sale-total"><span>Order total</span><b>{money(total)}</b><small>Received now: {money(Number(received||0))} · Existing collections: {money(editing?paidByOrder.get(editing.id)||0:0)}</small></div>
