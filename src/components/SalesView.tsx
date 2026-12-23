@@ -31,10 +31,12 @@ export default function SalesView({isSuperAdmin=false}:{isSuperAdmin?:boolean}){
  const selected=prices.find(x=>x.id===priceId&&x.product_id===productId),product=products.find(x=>x.id===productId)
  const productPrices=prices.filter(x=>x.product_id===productId)
  const price=Number(unitPrice||0)+(lkIp&&product?.division==='VPN'?150:0),subtotal=price*Number(qty||0),total=Math.max(0,subtotal-Number(discount||0))
- const paidByOrder=useMemo(()=>{const m=new Map<string,number>();payments.forEach(p=>m.set(p.order_id,(m.get(p.order_id)||0)+Number(p.amount)));return m},[payments])
+ const [receivedEdited,setReceivedEdited]=useState(false)
+ useEffect(()=>{if(!editing&&!receivedEdited)setReceived(product?.division==='DIGITAL'&&/CANVA/i.test(product.name+' '+product.sku)?String(total):'')},[editing,receivedEdited,product,total])
+    const paidByOrder=useMemo(()=>{const m=new Map<string,number>();payments.forEach(p=>m.set(p.order_id,(m.get(p.order_id)||0)+Number(p.amount)));return m},[payments])
  const visible=orders.filter(o=>{const c=customers.find(x=>x.id===o.customer_id);const its=items.filter(x=>x.order_id===o.id);return(o.order_number+' '+(c?.name||'')+' '+its.map(x=>x.item_name).join(' ')).toLowerCase().includes(search.toLowerCase())})
- const reset=()=>{setEditing(null);setCustomerId('');setCustomerName('');setPhone('');setEmail('');setProductId('');setPriceId('');setQty('1');setUnitPrice('');setLkIp(false);setSaleDate(today());setDueDate('');setDiscount('0');setReceived('');setMethod('CASH');setReference('');setNotes('');setError('')}
- const chooseProduct=(id:string)=>{setProductId(id);const first=prices.filter(x=>x.product_id===id).sort((a,b)=>Number(a.amount)-Number(b.amount))[0];setPriceId(first?.id||'');setUnitPrice(first?String(first.amount):'');setLkIp(false)}
+ const reset=()=>{setEditing(null);setReceivedEdited(false);setCustomerId('');setCustomerName('');setPhone('');setEmail('');setProductId('');setPriceId('');setQty('1');setUnitPrice('');setLkIp(false);setSaleDate(today());setDueDate('');setDiscount('0');setReceived('');setMethod('CASH');setReference('');setNotes('');setError('')}
+ const chooseProduct=(id:string)=>{if(!editing)setReceivedEdited(false);setProductId(id);const first=prices.filter(x=>x.product_id===id).sort((a,b)=>Number(a.amount)-Number(b.amount))[0];setPriceId(first?.id||'');setUnitPrice(first?String(first.amount):'');setLkIp(false)}
  const edit=(o:Order)=>{const lines=items.filter(x=>x.order_id===o.id);if(lines.length!==1){setError('This order has multiple products. Multi-line editing is not enabled yet; the record has not been changed.');return}const i=lines[0];setEditing(o);setCustomerId(o.customer_id||'');setProductId(i.product_id||'');setPriceId(i.price_id||'');setQty(String(i.quantity));setUnitPrice(String(Number(i.unit_price)-(i.item_name.includes('[LK IP Included]')?150:0)));setLkIp(i.item_name.includes('[LK IP Included]'));setSaleDate(o.order_date);setDueDate(o.due_date||'');setDiscount(String(o.discount_amount));setReceived('');setMethod('CASH');setReference('');setNotes(o.notes||'');setError('');setOpen(true)}
  const save=async(e:FormEvent)=>{e.preventDefault();setBusy(true);setError('');setNotice('');try{
   if(!product||!selected)throw Error('Select a product and package.')
@@ -70,11 +72,11 @@ export default function SalesView({isSuperAdmin=false}:{isSuperAdmin?:boolean}){
    {product?.division==='VPN'&&<label className="check-label lk-ip-toggle"><input type="checkbox" checked={lkIp} onChange={e=>setLkIp(e.target.checked)}/> Sri Lankan IP add-on <b>+ LKR 150</b></label>}
    <label>Quantity<input type="number" min="1" step="1" value={qty} onChange={e=>setQty(e.target.value)} required/></label>
    <label>Discount (LKR)<input type="number" min="0" step="0.01" value={discount} onChange={e=>setDiscount(e.target.value)}/></label>
-   <label>Amount received now (LKR)<input type="number" min="0" step="0.01" value={received} onChange={e=>setReceived(e.target.value)} placeholder="0 if unpaid"/></label>
+   <label>Amount received now (LKR)<input type="number" min="0" step="0.01" value={received} onChange={e=>{setReceivedEdited(true);setReceived(e.target.value)}} placeholder="0 if unpaid"/></label>
    <label>Payment method<select value={method} onChange={e=>setMethod(e.target.value)}><option>CASH</option><option>BANK TRANSFER</option><option>CARD</option><option>ONLINE</option><option>OTHER</option></select></label>
-   <label>Payment reference<input value={reference} onChange={e=>setReference(e.target.value)} placeholder="Optional"/></label>
+   <details style={{gridColumn:'1 / -1'}}><summary>More options</summary><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:'12px'}}><label>Payment reference<input value={reference} onChange={e=>setReference(e.target.value)} placeholder="Optional"/></label>
    <label>Due date<input type="date" value={dueDate} onChange={e=>setDueDate(e.target.value)}/></label>
-   <label>Notes<textarea value={notes} onChange={e=>setNotes(e.target.value)} rows={2}/></label>
+   <label>Notes<textarea value={notes} onChange={e=>setNotes(e.target.value)} rows={2}/></label></div></details>
    <div className="sale-total"><span>Order total</span><b>{money(total)}</b><small>Received now: {money(Number(received||0))} · Existing collections: {money(editing?paidByOrder.get(editing.id)||0:0)}</small></div>
    <div className="form-actions"><button type="button" className="secondary-btn" onClick={()=>{setOpen(false);reset()}}>Cancel</button><button className="primary-btn" disabled={busy||!selected}>{busy?'Saving…':editing?'Save changes':'Create sale'}</button></div>
   </form>}
