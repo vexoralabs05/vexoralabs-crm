@@ -66,3 +66,49 @@
 @media(max-width:720px){.sales-workspace{gap:13px}.sales-workspace .sales-title{align-items:flex-start;flex-direction:column;gap:14px}.sales-title .primary-btn{width:100%}.sales-table{background:none;border:0;overflow:visible}.sales-table table,.sales-table tbody{display:block;width:100%;min-width:0}.sales-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}.sales-table tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;padding:14px;margin:0 0 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}.sales-table td{min-width:0;display:flex;flex-direction:column;gap:5px;border:0!important;padding:0!important;word-break:break-word}.sales-table td::before{content:attr(data-label);font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.3px}.sales-table td[data-label="Product / Plan"],.sales-table td[data-label="Actions"]{grid-column:1/-1}.sales-table .row-actions{display:flex;flex-wrap:wrap;gap:8px;white-space:normal}.sales-table .row-actions .compact{flex:1;min-height:40px}.sales-table .status-pill{align-self:flex-start}.sales-workspace .sales-input-grid input:not([type=checkbox]),.sales-workspace .sales-input-grid select,.sales-workspace .sales-input-grid textarea,.sales-workspace .sales-filter-grid input,.sales-workspace .sales-filter-grid select{font-size:16px}}
 @media(max-width:460px){.sales-workspace .sales-input-grid,.sales-filter-grid{grid-template-columns:minmax(0,1fr)}.sales-workspace .sales-filter-grid label:nth-child(2){grid-row:auto;grid-column:auto}.sales-editor .sales-step{padding:12px}.sales-summary-actions{grid-template-columns:1fr}.sales-workspace .sales-list-filters{padding:14px}.sales-workspace .sales-quick-payment button{flex-basis:100%}.sales-workspace .sales-input-grid label{font-size:12px}}
 @media (prefers-reduced-motion:reduce){.sales-workspace{animation:none}}
+
+/* Product-first sale catalog + inline provider subscription import. */
+.sales-editor .sales-product-picker{margin-bottom:20px}
+.sales-catalog-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px;min-width:0}
+.sales-catalog-card{display:flex;align-items:center;gap:13px;text-align:left;border:1px solid #383841;border-radius:12px;background:#17171d;padding:16px;color:#f4f4f6;min-width:0;min-height:100px;position:relative;transition:border-color .14s,background .14s}
+.sales-catalog-card:hover,.sales-plan-card:not(.sales-plan-readonly):hover{border-color:#8a4650;background:#231b22}
+.sales-catalog-card.chosen,.sales-plan-card.chosen{border-color:#f16a71;background:linear-gradient(145deg,#332025,#211b21);box-shadow:0 0 0 1px #f16a7130}
+.sales-catalog-icon{width:48px;height:48px;display:grid;place-items:center;flex-shrink:0;border-radius:12px;background:#3a2025;color:#ff8d97}
+.sales-catalog-body{min-width:0;flex:1;display:grid;gap:5px;overflow-wrap:anywhere}
+.sales-catalog-body strong{font-size:16px}
+.sales-catalog-body small,.sales-plan-card small{font-size:11px;color:#b0abb5}
+.sales-catalog-body>span,.sales-plan-card>span{font-weight:700;color:#ff939b;font-size:13px}
+.sales-catalog-check,.sales-plan-card>svg{flex-shrink:0;color:#77d8aa}
+.sales-catalog-card:focus-visible,.sales-plan-card:focus-visible,.sales-period-filter button:focus-visible{outline:2px solid #ff9299;outline-offset:2px}
+.sales-catalog-card:disabled,.sales-plan-card:disabled{opacity:.6;cursor:not-allowed}
+.sales-select-hint{display:flex;align-items:center;gap:12px;border:1px dashed #414149;border-radius:11px;padding:18px;color:var(--muted);font-size:13px}
+.sales-select-hint p{margin:0}
+.sales-period-filter{display:flex;gap:8px;flex-wrap:wrap}
+.sales-period-filter button[aria-pressed=true]{border-color:#c84a52;background:#382024;color:#ffa6ad}
+.sales-plan-grid{min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:10px}
+.sales-plan-card{display:grid;align-content:start;gap:8px;min-width:0;min-height:94px;text-align:left;padding:13px;border:1px solid #383841;border-radius:10px;color:#f4f4f6;background:#17171d;overflow-wrap:anywhere;position:relative}
+.sales-plan-card strong{font-size:13px}
+.sales-plan-card>svg{position:absolute;right:10px;top:11px}
+.sales-plan-card.chosen strong{padding-right:22px}
+.sales-plan-readonly{cursor:default}
+.sales-paid-state{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px;border:1px solid #383841;border-radius:9px;background:#181820;flex-wrap:wrap}
+.sales-paid-state label{display:flex;gap:9px;align-items:center;font-size:13px;font-weight:600;color:#e4e4e9}
+.sales-paid-state input{width:19px;height:19px;accent-color:#e32932;flex-shrink:0}
+.sales-vpn-flow{display:grid;gap:16px;min-width:0}
+.sales-vpn-intro h3{font-size:17px;margin:0 0 7px}
+.sales-vpn-plans{border:1px solid #3c3c45;border-radius:10px;padding:14px;background:#16161b}
+.sales-vpn-plans summary{cursor:pointer;font-size:13px;font-weight:700;color:#d5d5df}
+.sales-vpn-plans[open] summary{margin-bottom:12px}
+.sales-vpn-plans .sales-period-filter{margin-bottom:12px}
+.sales-vpn-match{display:grid;gap:7px;padding:14px;margin:14px 0;border:1px solid #40353c;background:#211d24;border-radius:10px}
+.sales-vpn-match .eyebrow{margin:0}
+.sales-vpn-match b{overflow-wrap:anywhere;font-size:15px}
+.sales-vpn-received{display:flex;justify-content:space-between;gap:12px;padding:13px;margin-top:10px;border-top:1px solid var(--line);font-size:13px}
+.sales-vpn-received strong{color:#9ae5c0}
+.sales-vpn-grid>div{min-width:0}
+.sales-vpn-grid textarea{font-size:13px;width:100%;min-width:0}
+.sales-vpn-grid .parsed-list b{overflow-wrap:anywhere}
+@container (max-width:760px){.sales-vpn-grid{grid-template-columns:minmax(0,1fr)}.sales-catalog-grid{grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))}}
+@media(max-width:500px){.sales-catalog-grid{grid-template-columns:minmax(0,1fr)}.sales-catalog-card{min-height:83px;padding:12px}.sales-catalog-icon{width:40px;height:40px}.sales-plan-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.sales-plan-card{padding:11px}.sales-plan-card strong{font-size:12px}.sales-vpn-grid textarea{font-size:16px}}
+@media(max-width:365px){.sales-plan-grid{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.sales-catalog-card{transition:none}}
