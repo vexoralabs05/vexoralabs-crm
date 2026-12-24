@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import {
   Activity, ArrowUpRight, Box, BriefcaseBusiness,
   CalendarDays, ChartNoAxesCombined, ChevronDown, CircleDollarSign, Clock3, CreditCard,
-  LayoutDashboard, LogOut, Menu, Package, Plus, Search, Settings, ShieldCheck,
+  LayoutDashboard, LogOut, Menu, MessageCircle, Package, Plus, Search, Settings, ShieldCheck,
   ShoppingBag, TrendingUp, Users, Wallet, Wifi, X,
 } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -25,12 +25,14 @@ import ActivityLogView from './components/ActivityLogView'
 import SettingsView from './components/SettingsView'
 import CanvaCustomersView from './components/CanvaCustomersView'
 import AdminManagementView from './components/AdminManagementView'
+import TeamChatView from './components/TeamChatView'
+import TeamChatNotifier from './components/TeamChatNotifier'
 import './admin-management.css'
 
 type Profile = { display_name: string; role: string; is_active: boolean; is_super_admin: boolean; avatar_path: string|null }
 type Product = Tables<'products'>
 type Price = Tables<'product_prices'>
-type Section = 'Overview' | 'Sales & Orders' | 'Customers' | 'Products' | 'VPN Subscriptions' | 'Finance' | 'Expenses' | 'Analytics' | 'Growth' | 'Activity Log' | 'Settings' | 'Canva Customers' | 'Admin Management'
+type Section = 'Overview' | 'Sales & Orders' | 'Customers' | 'Products' | 'VPN Subscriptions' | 'Finance' | 'Expenses' | 'Analytics' | 'Growth' | 'Chat' | 'Activity Log' | 'Settings' | 'Canva Customers' | 'Admin Management'
 type PermissionMap = Record<string, Record<string, boolean>>
 const SECTION_MODULE: Partial<Record<Section, string>> = { 'Overview': 'dashboard', 'Sales & Orders': 'sales_orders', 'Customers': 'customers', 'Canva Customers': 'canva_customers', 'Products': 'products', 'VPN Subscriptions': 'vpn_subscriptions', 'Finance': 'finance', 'Expenses': 'expenses', 'Analytics': 'analytics', 'Growth': 'finance', 'Activity Log': 'activity_logs' }
 
@@ -39,6 +41,7 @@ const navigation: { label: Section; icon: typeof LayoutDashboard; group: string 
   { label: 'Sales & Orders', icon: ShoppingBag, group: 'WORKSPACE' },
   { label: 'Customers', icon: Users, group: 'WORKSPACE' },
   { label: 'Canva Customers', icon: Users, group: 'WORKSPACE' },
+  { label: 'Chat', icon: MessageCircle, group: 'WORKSPACE' },
   { label: 'Products', icon: Package, group: 'MANAGEMENT' },
   { label: 'VPN Subscriptions', icon: Wifi, group: 'MANAGEMENT' },
   { label: 'Finance', icon: Wallet, group: 'FINANCE' },
@@ -198,6 +201,7 @@ function App() {
   useEffect(()=>{if(!isCEO||!session)return;const key=session.user.id+'-'+businessDate.slice(0,7);if(payrollSeen.current===key)return;payrollSeen.current=key;void supabase.functions.invoke('manage-admin',{body:{action:'sync_payroll'}}).then(({data,error})=>{if(error||data?.error){setPayrollWarning(true);return}setPayrollWarning(false);if(Number(data?.created)>0){setPayrollRevision(x=>x+1);void loadWorkspace()}}).catch(()=>setPayrollWarning(true))},[isCEO,session?.user.id,businessDate.slice(0,7),loadWorkspace])
   const visibleNavigation = navigation.filter(item => {
     if (isCEO) return true
+    if (item.label==='Chat') return profile?.role==='ADMIN'&&profile.is_active===true
     if (item.label==='Activity Log') return false
     const moduleName = SECTION_MODULE[item.label]
     return Boolean(moduleName && adminPermissions[moduleName]?.view === true)
@@ -242,9 +246,11 @@ function App() {
         {section === 'Growth' && (isCEO || adminPermissions.finance?.view === true) && <section className="content-section finance-workspace"><div className="page-heading"><div><p className="eyebrow">BUSINESS PERFORMANCE</p><h1>Growth</h1><p className="muted">Track your whole business, month by month, and explore a future run-rate estimate.</p></div></div><FinanceGrowthTrend businessDate={businessDate}/></section>}
         {section === 'Activity Log' && isCEO && <ActivityLogView/>}
         {section === 'Settings' && isCEO && <SettingsView/>}
+        {section === 'Chat' && <TeamChatView key={session.user.id} userId={session.user.id}/>}
         {section === 'Admin Management' && isCEO && <AdminManagementView onExpenses={()=>setSection('Expenses')} onActivity={()=>setSection('Activity Log')}/>}
       </div>
     </main>
+    <TeamChatNotifier key={session.user.id} userId={session.user.id} onOpen={()=>{setOpenSale(false);setOpenExpense(false);setSection('Chat');setMobileNav(false)}}/>
     {showProduct && (canCreateProduct || canUpdateProduct) && <ProductModal product={editingProduct} existingPrices={prices.filter(p => p.product_id === editingProduct?.id)} onClose={() => setShowProduct(false)} onSaved={() => { setShowProduct(false); setEditingProduct(null); void loadWorkspace() }}/>}
   </div>
 }
