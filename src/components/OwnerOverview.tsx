@@ -1,0 +1,123 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { FormEvent } from 'react'
+import { Activity, ArrowDownRight, ArrowUpRight, Banknote, CalendarDays, ChartNoAxesCombined, CreditCard, Landmark, Plus, Save, ShieldCheck, ShoppingBag, Users, Wallet, Wifi } from 'lucide-react'
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { supabase } from '../lib/supabase'
+import { monthEnd, parseBaseline, periodSummary, previousMonth, projectedFunds } from '../lib/overview-finance'
+import type { Baseline, ExpenseTotal, FinanceEvent, OrderTotal, RefundTotal } from '../lib/overview-finance'
+import '../overview.css'
+type Page<T>={data:T[]|null;error:{message:string}|null}
+async function allRows<T>(read:(from:number,to:number)=>PromiseLike<Page<T>>):Promise<T[]>{
+ const out:T[]=[]
+ for(let start=0;;start+=500){
+  const {data,error}=await read(start,start+499)
+  if(error)throw new Error(error.message)
+  out.push(...(data??[]))
+  if(!data||data.length<500)return out
+ }
+}
+const money=(n:number|null)=>n===null?'Not set':new Intl.NumberFormat('en-LK',{style:'currency',currency:'LKR',maximumFractionDigits:2,minimumFractionDigits:0}).format(n)
+const monthLabel=(s:string)=>new Date(s+'-01T00:00:00').toLocaleDateString('en',{month:'long',year:'numeric'})
+const dataKey='finance_baseline_v1'
+type Data={orders:OrderTotal[];expenses:ExpenseTotal[];refunds:RefundTotal[];events:FinanceEvent[]}
+const empty:Data={orders:[],expenses:[],refunds:[],events:[]}
+export default function OwnerOverview({today,name,customers,subscriptions,onNewSale,onNewExpense,onAnalytics,onFinance}:{today:string;name:string;customers:number;subscriptions:number;onNewSale:()=>void;onNewExpense:()=>void;onAnalytics:()=>void;onFinance:()=>void}){
+ const [month,setMonth]=useState(today.slice(0,7))
+ const [baseline,setBaseline]=useState<Baseline>(()=>parseBaseline(null,today))
+ const [draft,setDraft]=useState<Baseline>(()=>parseBaseline(null,today))
+ const [form,setForm]=useState(false)
+ const [data,setData]=useState<Data>(empty)
+ const [loading,setLoading]=useState(true)
+ const [saving,setSaving]=useState(false)
+ const [ready,setReady]=useState(false)
+ const [error,setError]=useState('')
+ const [notice,setNotice]=useState('')
+ const load=useCallback(async()=>{
+  setLoading(true);setError('')
+  try{
+   const setting=await supabase.from('business_settings').select('setting_value').eq('setting_key',dataKey).maybeSingle()
+   if(setting.error)throw new Error(setting.error.message)
+   const b=parseBaseline(setting.data?.setting_value,today)
+   setBaseline(b)
+   const previous=previousMonth(month)+'-01'
+   const from=b.opening_date<previous?b.opening_date:previous
+   const [orders,expenses,refunds,events]=await Promise.all([
+    allRows<OrderTotal>((a,z)=>supabase.from('orders').select('order_date,total_amount,status').gte('order_date',from).lte('order_date',today).order('order_date').order('id').range(a,z)),
+    allRows<ExpenseTotal>((a,z)=>supabase.from('expenses').select('expense_date,amount,payment_status').gte('expense_date',from).lte('expense_date',today).order('expense_date').order('id').range(a,z)),
+    allRows<RefundTotal>((a,z)=>supabase.from('refunds').select('refund_date,amount,status').gte('refund_date',from).lte('refund_date',today).order('refund_date').order('id').range(a,z)),
+    allRows<FinanceEvent>((a,z)=>supabase.from('financial_transactions').select('occurred_on,event_type,amount').gte('occurred_on',from).lte('occurred_on',today).in('event_type',['PAYMENT_RECEIVED','EXPENSE_PAID','REFUND']).order('occurred_on').order('id').range(a,z))
+   ])
+   setData({orders,expenses,refunds,events});setReady(true)
+  }catch(err){setReady(false);setError(err instanceof Error?err.message:'Unable to load business overview')}
+  finally{setLoading(false)}
+ },[month,today])
+ useEffect(()=>{void load()},[load])
+ const save=async(e:FormEvent)=>{
+  e.preventDefault();if(saving)return
+  if(!draft.opening_date||draft.opening_date>today||!draft.bank_as_of||draft.bank_as_of>today){setError('Enter a valid balance date no later than today.');return}
+  if([draft.opening_amount,draft.bank_balance,draft.prior_result].some(n=>n!==null&&(!Number.isFinite(n)||Math.abs(n)>=1e12||Math.abs(n*100-Math.round(n*100))>0.0001))){setError('Enter valid LKR amounts with no more than two decimal places.');return}
+  if(draft.prior_result!==null&&draft.opening_amount===null){setError('Set the opening balance and its date before entering earlier profit.');return}
+  setSaving(true);setNotice('');setError('')
+  try{
+   const user=await supabase.auth.getUser()
+   if(user.error||!user.data.user)throw new Error('Please sign in again.')
+   const r=await supabase.from('business_settings').upsert({setting_key:dataKey,setting_value:draft,updated_by:user.data.user.id,updated_at:new Date().toISOString()},{onConflict:'setting_key'})
+   if(r.error)throw new Error(r.error.message)
+   setNotice('Balance details saved. No sales or expense records were changed.');setForm(false);await load()
+  }catch(err){setError(err instanceof Error?err.message:'Could not save balances.')}
+  finally{setSaving(false)}
+ }
+ const current=useMemo(()=>periodSummary(data.orders,data.expenses,data.refunds,data.events,month+'-01',monthEnd(month)),[data,month])
+ const prevMonth=previousMonth(month)
+ const previous=useMemo(()=>periodSummary(data.orders,data.expenses,data.refunds,data.events,prevMonth+'-01',monthEnd(prevMonth)),[data,prevMonth])
+ const expected=ready?projectedFunds(baseline,data.events,today):null
+ const expectedAtBank=ready?projectedFunds(baseline,data.events,baseline.bank_as_of):null
+ const historicProfit=baseline.prior_result===null||baseline.opening_amount===null?null:baseline.prior_result+periodSummary(data.orders,data.expenses,data.refunds,data.events,baseline.opening_date,today).profit
+ const chart=useMemo(()=>Array.from({length:Number(monthEnd(month).slice(-2))},(_,i)=>{
+  const key=month+'-'+String(i+1).padStart(2,'0')
+  const p=periodSummary(data.orders,data.expenses,data.refunds,data.events,key,key)
+  return {day:i+1,Sales:p.booked,Expenses:p.accrued}
+ }).filter(x=>month<today.slice(0,7)||x.day<=Number(today.slice(-2))),[data,month,today])
+ const shown=(n:number)=>ready?money(n):'—'
+ const change=(now:number,before:number)=>before>0?((now-before)/before*100).toFixed(1)+'% vs last month':'No previous-month baseline'
+ const amountField=(field:'opening_amount'|'bank_balance'|'prior_result',value:string)=>setDraft(v=>({...v,[field]:value===''?null:Number(value)}))
+ return <section className="content-section pro-overview">
+  <div className="pro-welcome panel"><div><p className="eyebrow">VEXORA · BUSINESS OVERVIEW</p><h1>Welcome back, {name.split(' ')[0]}.</h1><p className="muted">Sales, costs, cash and renewals in one place.</p></div><div className="pro-action-row"><button className="primary-btn" onClick={onNewSale}><Plus size={17}/> New sale</button><button className="secondary-btn" onClick={onNewExpense}><CreditCard size={16}/> Add expense</button><button className="secondary-btn" disabled={loading} onClick={()=>void load()}><Activity size={16}/> {loading?'Refreshing…':'Refresh'}</button></div></div>
+  <div className="analytics-filter panel month-toolbar"><label><CalendarDays size={16}/> Reporting month <input type="month" value={month} max={today.slice(0,7)} onChange={e=>{if(e.target.value)setMonth(e.target.value)}}/></label><span className="muted">Business dates · Asia/Colombo · LKR</span></div>
+  {error&&<p role="alert" className="error-text">{error}</p>}{notice&&<p role="status" className="success-text">{notice}</p>}
+  <div className="pro-bank panel">
+   <div className="panel-heading"><div><p className="eyebrow">CASH POSITION</p><h2><Landmark size={19}/> Business funds</h2><p className="muted">Opening cash and actual bank balance are not income.</p></div><button className="secondary-btn" disabled={loading||saving||!ready} onClick={()=>{setDraft(baseline);setForm(v=>!v);setError('')}}>{form?'Close':'Manage balances'}</button></div>
+   <div className="pro-bank-grid">
+    <div className="pro-bank-card pro-bank-primary"><span>Estimated business funds today</span><strong>{ready?money(expected):'—'}</strong><small>{baseline.opening_amount===null?'Set the opening balance to start tracking':`Opening balance + recorded net cash since ${baseline.opening_date}`}</small></div>
+    <div className="pro-bank-card"><span>Opening balance</span><strong>{ready?money(baseline.opening_amount):'—'}</strong><small>Beginning of {baseline.opening_date}</small></div>
+    <div className="pro-bank-card"><span>Actual bank balance · manual</span><strong>{ready?money(baseline.bank_balance):'—'}</strong><small>{baseline.bank_balance===null?'Not connected to your bank':`Reported as of ${baseline.bank_as_of}`}</small></div>
+    <div className="pro-bank-card"><span>Reconciliation difference</span><strong>{ready&&baseline.bank_balance!==null&&expectedAtBank!==null?money(baseline.bank_balance-expectedAtBank):'—'}</strong><small>Actual bank minus estimated business funds on snapshot date</small></div>
+   </div>
+   {form&&<form className="pro-balance-form" onSubmit={save}>
+    <div className="pro-balance-intro"><b>Set your opening & bank balances</b><p className="muted">For example, enter the balance at the start of this month before recording your first transactions. Enter today's actual bank amount separately; it will never be counted as extra revenue.</p></div>
+    <label>Opening date<input type="date" value={draft.opening_date} max={today} onChange={e=>setDraft(v=>({...v,opening_date:e.target.value}))} required disabled={saving}/></label>
+    <label>Opening balance (LKR)<input type="number" step="0.01" value={draft.opening_amount??''} onChange={e=>amountField('opening_amount',e.target.value)} placeholder="Not set" disabled={saving}/></label>
+    <label>Bank balance as of<input type="date" value={draft.bank_as_of} max={today} onChange={e=>setDraft(v=>({...v,bank_as_of:e.target.value}))} required disabled={saving}/></label>
+    <label>Actual bank balance (LKR)<input type="number" step="0.01" value={draft.bank_balance??''} onChange={e=>amountField('bank_balance',e.target.value)} placeholder="Optional" disabled={saving}/></label>
+    <label>Profit from before opening date (optional)<input type="number" step="0.01" value={draft.prior_result??''} onChange={e=>amountField('prior_result',e.target.value)} placeholder="Only if known" disabled={saving}/></label>
+    <p className="muted">Prior profit is a separate historical figure, not your opening bank balance. Leave blank if you don't know it.</p>
+    <div className="form-actions"><button type="button" className="secondary-btn" disabled={saving} onClick={()=>setForm(false)}>Cancel</button><button className="primary-btn" disabled={saving}><Save size={16}/> {saving?'Saving…':'Save balances'}</button></div>
+   </form>}
+   <p className="muted pro-note">This is a manual reconciliation of all recorded cash movements, not a live bank connection. Cash in hand, transfers and withdrawals not entered in CRM may cause differences.</p>
+  </div>
+  <div className="pro-section-heading"><div><h2>{monthLabel(month)} · performance</h2><p className="muted">Recorded business result, separate from available funds</p></div><button className="secondary-btn" onClick={onAnalytics}><ChartNoAxesCombined size={16}/> Growth & analytics</button></div>
+  <div className="metrics-grid">
+   {[{label:'Booked sales',val:shown(current.booked),sub:ready?current.count+' orders · '+change(current.booked,previous.booked):'Loading',icon:ShoppingBag,tone:'red'},
+   {label:'Accrued expenses',val:shown(current.accrued),sub:ready?money(current.pending)+' pending / partly paid obligations':'Loading',icon:Wallet,tone:'orange'},
+   {label:'Recorded net result',val:shown(current.profit),sub:'Sales − completed refunds − recorded expenses',icon:ChartNoAxesCombined,tone:current.profit>=0?'green':'red'},
+   {label:'Refunds',val:shown(current.refunds),sub:'Completed in reporting period',icon:ArrowDownRight,tone:'orange'},
+   {label:'Cash received',val:shown(current.cashIn),sub:'Actual recorded payments',icon:ArrowDownRight,tone:'green'},
+   {label:'Cash paid',val:shown(current.cashOut),sub:'Paid expenses + refunds',icon:ArrowUpRight,tone:'orange'},
+   {label:'Net cash movement',val:shown(current.cashNet),sub:'Cash received less cash paid',icon:Banknote,tone:current.cashNet>=0?'green':'red'},
+   {label:'Business result incl. earlier profit',val:ready&&historicProfit!==null?money(historicProfit):'Not set',sub:'Optional earlier profit + recorded result from opening date',icon:Activity,tone:'blue'}].map(x=><div className="metric-card" key={x.label}><div className="metric-top"><span>{x.label}</span><div className={'metric-icon '+x.tone}><x.icon size={18}/></div></div><strong>{x.val}</strong><small>{x.sub}</small></div>)}
+  </div>
+  <div className="dashboard-grid"><div className="panel chart-panel"><div className="panel-heading"><div><h2>Daily sales & costs</h2><p className="muted">{monthLabel(month)} · booked sales and accrued expenses</p></div><span className="pill">LKR</span></div><div className="chart-wrap"><ResponsiveContainer width="100%" height="100%"><BarChart data={ready?chart:[]} margin={{top:8,right:8,bottom:0,left:0}}><CartesianGrid stroke="#292932" vertical={false}/><XAxis dataKey="day" tick={{fill:'#9d9da7',fontSize:10}} axisLine={false} tickLine={false}/><YAxis tick={{fill:'#9d9da7',fontSize:10}} axisLine={false} tickLine={false}/><Tooltip formatter={x=>money(Number(x))} contentStyle={{background:'#18181e',border:'1px solid #363640',borderRadius:10}}/><Bar dataKey="Sales" fill="#e32932" radius={[3,3,0,0]}/><Bar dataKey="Expenses" fill="#e5a34d" radius={[3,3,0,0]}/></BarChart></ResponsiveContainer></div></div>
+   <div className="panel quick-panel"><div className="panel-heading"><div><h2>Previous month</h2><p className="muted">{monthLabel(prevMonth)}</p></div><span className="pill">COMPARE</span></div><div className="pulse-row"><ShoppingBag size={17}/><div><b>{shown(previous.booked)}</b><small>Booked sales</small></div></div><div className="pulse-row"><Wallet size={17}/><div><b>{shown(previous.accrued)}</b><small>Accrued expenses</small></div></div><div className="pulse-row"><Activity size={17}/><div><b>{shown(previous.profit)}</b><small>Recorded net result</small></div></div><div className="pulse-row"><Users size={17}/><div><b>{customers} customers</b><small>Total customer records</small></div></div><div className="pulse-row"><Wifi size={17}/><div><b>{subscriptions} active</b><small>VPN subscription records</small></div></div><button className="secondary-btn" onClick={onFinance}>Open finance <ArrowUpRight size={14}/></button></div></div>
+  <div className="bottom-note"><ShieldCheck size={17}/><span>Recorded net result is provisional. It includes recorded expenses and refunds, not unrecorded costs or separate inventory accounting. Earlier bank balances are never treated as profit.</span></div>
+ </section>
+}
