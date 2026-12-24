@@ -25,6 +25,7 @@ const FinanceView = lazy(() => import('./components/FinanceView'))
 const FinanceGrowthTrend = lazy(() => import('./components/FinanceGrowthTrend'))
 const VpnImportView = lazy(() => import('./components/VpnImportView'))
 const AnalyticsView = lazy(() => import('./components/AnalyticsView'))
+const GrowthComparisonDisclosure = lazy(() => import('./components/GrowthComparisonDisclosure'))
 const ActivityLogView = lazy(() => import('./components/ActivityLogView'))
 const SettingsView = lazy(() => import('./components/SettingsView'))
 const CanvaCustomersView = lazy(() => import('./components/CanvaCustomersView'))
@@ -353,8 +354,8 @@ function Workspace({session,profile,adminPermissions,onSignOut}:{session:Session
         {section === 'VPN Subscriptions' && <VpnImportView businessDate={businessDate} canImport={isCEO || adminPermissions.vpn_subscriptions?.create === true} canManageLinks={isCEO || adminPermissions.vpn_subscriptions?.create === true || adminPermissions.vpn_subscriptions?.update === true}/>}
         {section === 'Finance' && <FinanceView refreshRevision={payrollRevision} businessDate={businessDate}/>}
         {section === 'Expenses' && <ExpensesView isSuperAdmin={isCEO} initialOpen={openExpense} canCreate={isCEO || adminPermissions.expenses?.create === true} onSaved={loadWorkspace}/>}
-        {section === 'Analytics' && (analyticsAccess?<AnalyticsView/>:<section className="content-section"><div className="page-heading"><h1>Analytics</h1></div><div className="panel"><h2>Full-report access is required</h2><p className="muted">This report combines sales, costs, finance, customers, catalog and subscription data. Ask a Super Admin to grant the relevant read permissions. Partial results are not shown as zero.</p></div></section>)}
-        {section === 'Growth' && (isCEO || adminPermissions.finance?.view === true) && <section className="content-section finance-workspace"><div className="page-heading"><div><p className="eyebrow">BUSINESS PERFORMANCE</p><h1>Growth</h1><p className="muted">Track your whole business, month by month, and explore a future run-rate estimate.</p></div></div><FinanceGrowthTrend refreshRevision={payrollRevision} businessDate={businessDate}/></section>}
+        {section === 'Analytics' && (analyticsAccess?<AnalyticsView onFinance={()=>{setSection('Finance')}} onGrowth={()=>{setSection('Growth')}}/>:<section className="content-section"><div className="page-heading"><h1>Analytics</h1></div><div className="panel"><h2>Full-report access is required</h2><p className="muted">This report combines sales, costs, finance, customers, catalog and subscription data. Ask a Super Admin to grant the relevant read permissions. Partial results are not shown as zero.</p></div></section>)}
+        {section === 'Growth' && (isCEO || adminPermissions.finance?.view === true) && <section className="content-section finance-workspace"><div className="page-heading"><div><p className="eyebrow">BUSINESS PERFORMANCE</p><h1>Growth</h1><p className="muted">Track your whole business, month by month, and explore a future run-rate estimate.</p></div></div><FinanceGrowthTrend refreshRevision={payrollRevision} businessDate={businessDate}/>{analyticsAccess&&visibleNavigation.some(x=>x.label==='Analytics')&&<GrowthComparisonDisclosure/>}</section>}
         {section === 'Activity Log' && isCEO && <ActivityLogView/>}
         {section === 'Staff Performance' && isCEO && <StaffPerformanceView businessDate={businessDate}/>}
         {section === 'System Health' && isCEO && <SystemHealthView/>}

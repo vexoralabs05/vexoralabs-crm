@@ -1,4 +1,4 @@
-import { EXPENSE_TRANSFER_FEE } from '../lib/overview-finance'
+import { EXPENSE_TRANSFER_FEE } from '../lib/overview-finance.ts'
 export type FinanceJournalEntry={event_type:string;source_table:string;amount:number;expense_transfer_fee?:number|null;occurred_on:string}
 const cents=(n:number)=>Math.round(Number(n)*100)
 export const expenseFee=(x:FinanceJournalEntry)=>x.source_table==='expenses'&&['EXPENSE_ACCRUED','EXPENSE_PAID'].includes(x.event_type)?x.expense_transfer_fee??EXPENSE_TRANSFER_FEE:0
