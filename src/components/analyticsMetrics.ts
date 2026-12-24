@@ -23,7 +23,9 @@ type Customer={id:string;created_at:string}
 type Line={id:string;order_id:string;product_id:string|null;item_name:string;division:string;quantity:number;unit_cost:number|null;line_total:number;price_id?:string|null;sku_snapshot?:string|null;unit_price?:number}
 type Subscription={id:string;status:string;expiry_date:string}
 type CatalogProduct={id:string;name:string;sku:string;division:string;is_active:boolean}
-export type ProductSalesData={orders:Order[];payments:Payment[];refunds:Refund[];items:Line[];catalogProducts?:CatalogProduct[]}
+type VpnPriceMeta={id:string;product_id:string;label:string;data_allowance:string|null}
+type VpnSubscriptionMeta={order_item_id:string|null;plan_name:string;notes:string|null;data_allowance:string|null}
+export type ProductSalesData={orders:Order[];payments:Payment[];refunds:Refund[];items:Line[];catalogProducts?:CatalogProduct[];vpnPrices?:VpnPriceMeta[];vpnSubscriptions?:VpnSubscriptionMeta[]}
 export const emptyProductSales:ProductSalesData={orders:[],payments:[],refunds:[],items:[],catalogProducts:[]}
 export type AnalyticsData=ProductSalesData&{expenses:Expense[];costPayments:CostPayment[];customers:Customer[];subscriptions:Subscription[]}
 export const emptyAnalytics:AnalyticsData={...emptyProductSales,expenses:[],costPayments:[],customers:[],subscriptions:[]}
@@ -64,7 +66,16 @@ export async function loadProductSales(period:Period):Promise<ProductSalesData>{
     const chunk=itemIds.slice(i,i+100)
     items.push(...await paged<Line>((a,b)=>supabase.from('order_items').select('id,order_id,product_id,item_name,division,quantity,unit_cost,line_total,price_id,sku_snapshot,unit_price').in('order_id',chunk).order('id').range(a,b)))
   }
-  return {orders,payments,refunds,items,catalogProducts}
+  const vpnProducts=new Set(catalogProducts.filter(p=>p.division==='VPN'||p.sku==='VPN-SG').map(p=>p.id))
+  const vpnOrderIds=new Set(periodOrders.filter(validOrder).map(o=>o.id))
+  const vpnItems=items.filter(x=>vpnOrderIds.has(x.order_id)&&(x.division==='VPN'||x.sku_snapshot==='VPN-SG'||Boolean(x.product_id&&vpnProducts.has(x.product_id))))
+  const priceIds=[...new Set(vpnItems.map(x=>x.price_id).filter((id):id is string=>Boolean(id)))]
+  const vpnPrices:VpnPriceMeta[]=[],vpnSubscriptions:VpnSubscriptionMeta[]=[]
+  await Promise.all([
+    (async()=>{for(let i=0;i<priceIds.length;i+=100)vpnPrices.push(...await paged<VpnPriceMeta>((a,b)=>supabase.from('product_prices').select('id,product_id,label,data_allowance').in('id',priceIds.slice(i,i+100)).order('id').range(a,b)))})(),
+    (async()=>{const ids=vpnItems.map(x=>x.id);for(let i=0;i<ids.length;i+=100)vpnSubscriptions.push(...await paged<VpnSubscriptionMeta>((a,b)=>supabase.from('subscriptions').select('order_item_id,plan_name,notes,data_allowance').in('order_item_id',ids.slice(i,i+100)).order('id').range(a,b)))})()
+  ])
+  return {orders,payments,refunds,items,catalogProducts,vpnPrices,vpnSubscriptions}
 }
 export async function loadAnalytics(period:Period, includeSubscriptions=true):Promise<AnalyticsData>{
   const {start,end}=period
