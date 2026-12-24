@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Building2, Check, Clock3, Mail, Save, ShieldCheck } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import OwnerMfa from './OwnerMfa'
 import {PROFILE_AVATARS_KEY,profileAvatar} from '../lib/profile-avatar'
 type SettingsMap={company_name:string;timezone:string;currency:string;support_email:string;business_note:string}
 const defaults:SettingsMap={company_name:'VEXORA LABS',timezone:'Asia/Colombo',currency:'LKR',support_email:'',business_note:''}
@@ -23,6 +24,7 @@ export default function SettingsView(){
  {teamError&&<p role="alert" className="error-text">{teamError}</p>}{team.map(t=><div className="team-row" key={t.id}>{profileAvatar(avatarMap,t.id)?<img className="team-avatar team-avatar-photo" src={profileAvatar(avatarMap,t.id)!} alt={t.name}/>:<div className="team-avatar">{t.name.slice(0,1).toUpperCase()}</div>}<div className="team-info"><b>{t.name}</b><small><Mail size={12}/>{t.email}</small></div><span className="status-pill status-active">{t.role} · SUPER ADMIN</span></div>)}
  <div className="admin-invite-note"><b>Protected CEO accounts</b><p>The two database-protected accounts retain highest-level access. CEO privileges cannot be assigned, downgraded or deactivated from Admin Management. Create and manage staff accounts from the separate Admin Management page.</p></div>
  </div></div>
+ <OwnerMfa/>
  <div className="bottom-note"><Check size={16}/><span>Changes are stored in the shared Supabase business_settings table and apply to both administrators.</span></div>
  </section>
 }

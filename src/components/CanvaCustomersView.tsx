@@ -129,6 +129,7 @@ export default function CanvaCustomersView() {
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [page,setPage]=useState(1)
 
   const load = useCallback(async () => {
     setBusy(true); setError(''); setNotice('')
@@ -153,6 +154,7 @@ export default function CanvaCustomersView() {
       (!q || [row.name, row.email, row.phone, row.orderStatus, 'Canva Lifetime'].join(' ').toLowerCase().includes(q)))
   }, [rows, search, status])
 
+  const maxPage=Math.max(1,Math.ceil(filtered.length/50)),currentPage=Math.min(page,maxPage),pageRows=filtered.slice((currentPage-1)*50,currentPage*50)
   const copy = async (value: string, label: string) => {
     if (!value) return
     try { await navigator.clipboard.writeText(value); setNotice(label + ' copied.') }
@@ -168,42 +170,43 @@ export default function CanvaCustomersView() {
       <div className="page-heading">
         <div><p className="eyebrow">DIGITAL CUSTOMER OPERATIONS</p><h1>Canva Customers</h1><p className="muted">All-time Canva Lifetime customer and invitation records.</p></div>
         <div className="analytics-actions">
-          <button className="secondary-btn" onClick={() => exportExcel()} disabled={busy || !filtered.length}><Download size={15}/> Export Excel</button>
+          <button className="secondary-btn" onClick={() => exportExcel()} disabled={busy || !!error || !filtered.length}><Download size={15}/> Export Excel</button>
           <button className="secondary-btn" onClick={() => void load()} disabled={busy}><RefreshCw size={15}/> Refresh</button>
         </div>
       </div>
       <div className="metrics-grid">
-        <div className="metric-card"><div className="metric-top">Lifetime bookings</div><strong>{rows.filter(booked).length}</strong><small>Confirmed, part-paid or paid orders</small></div>
-        <div className="metric-card"><div className="metric-top">Pending / draft</div><strong>{rows.filter(row => ['Pending', 'Draft'].includes(row.orderStatus)).length}</strong><small>Orders not yet confirmed</small></div>
-        <div className="metric-card"><div className="metric-top">Cancelled / refunded</div><strong>{rows.filter(row => ['Cancelled', 'Refunded'].includes(row.orderStatus)).length}</strong><small>Historical records retained</small></div>
-        <div className="metric-card"><div className="metric-top">Total records</div><strong>{rows.length}</strong><small>All-time customer orders</small></div>
+        <div className="metric-card"><div className="metric-top">Lifetime bookings</div><strong>{busy||error?'—':rows.filter(booked).length}</strong><small>Confirmed, part-paid or paid orders</small></div>
+        <div className="metric-card"><div className="metric-top">Pending / draft</div><strong>{busy||error?'—':rows.filter(row => ['Pending', 'Draft'].includes(row.orderStatus)).length}</strong><small>Orders not yet confirmed</small></div>
+        <div className="metric-card"><div className="metric-top">Cancelled / refunded</div><strong>{busy||error?'—':rows.filter(row => ['Cancelled', 'Refunded'].includes(row.orderStatus)).length}</strong><small>Historical records retained</small></div>
+        <div className="metric-card"><div className="metric-top">Total records</div><strong>{busy||error?'—':rows.length}</strong><small>All-time customer orders</small></div>
       </div>
       <div className="toolbar" style={{ flexWrap: 'wrap', gap: 10 }}>
-        <div className="search-box"><Search size={16}/><input aria-label="Search Canva customers" placeholder="Search name, Gmail or phone…" value={search} onChange={e => setSearch(e.target.value)}/></div>
-        <label className="muted small-text">Order status <select className="secondary-btn" value={status} onChange={e => setStatus(e.target.value)}>
+        <div className="search-box"><Search size={16}/><input aria-label="Search Canva customers" placeholder="Search name, Gmail or phone…" value={search} onChange={e => {setSearch(e.target.value);setPage(1)}}/></div>
+        <label className="muted small-text">Order status <select className="secondary-btn" value={status} onChange={e => {setStatus(e.target.value);setPage(1)}}>
           <option value="All">All statuses</option>{statusOptions.map(s => <option key={s}>{s}</option>)}
         </select></label>
-        <button className="secondary-btn" onClick={() => { setStatus('All'); setSearch('') }}>Clear filters</button>
-        <span className="muted small-text">{filtered.length} of {rows.length} records</span>
+        <button className="secondary-btn" onClick={() => { setStatus('All'); setSearch('');setPage(1) }}>Clear filters</button>
+        <span className="muted small-text">{busy?'Loading…':error?'Partial records · refresh for complete totals':filtered.length+' of '+rows.length+' records'}</span>
       </div>
       {notice && <p className="notice" role="status">{notice}</p>}
       {error && <p className="error-text" role="alert">{error}</p>}
-      <div className="table-card">
+      <div className="table-card mobile-record-table canva-directory" role="region" tabIndex={0} aria-label="Canva customer records">
         <table>
           <thead><tr><th>CUSTOMER</th><th>GMAIL / EMAIL</th><th>PHONE / WHATSAPP</th><th>PLAN</th><th>PURCHASED</th><th>ORDER STATUS</th><th>EXPORT</th></tr></thead>
-          <tbody>{filtered.map(row => <tr key={row.id}>
-            <td><b>{row.name}</b></td>
-            <td><div className="copy-cell"><span>{row.email || '—'}</span>{row.email && <button className="icon-btn" aria-label="Copy email" title="Copy email" onClick={() => void copy(row.email, 'Email')}><Copy size={14}/></button>}</div></td>
-            <td><div className="copy-cell"><span>{row.phone || '—'}</span>{row.phone && <button className="icon-btn" aria-label="Copy phone" title="Copy phone" onClick={() => void copy(row.phone, 'Phone')}><Copy size={14}/></button>}</div></td>
-            <td><span className="status-pill status-active">Canva Lifetime</span></td>
-            <td>{displayDate(row.purchaseDate)}</td>
-            <td><span className={'status-pill ' + statusClass(row.orderStatus)}>{row.orderStatus}</span></td>
-            <td><button className="icon-btn" aria-label="Export customer to Excel" title="Export customer to Excel" disabled={busy} onClick={() => exportExcel([row], true)}><Download size={14}/></button></td>
+          <tbody>{!busy&&pageRows.map(row => <tr key={row.id}>
+            <td data-label="Customer"><b>{row.name}</b></td>
+            <td data-label="Email"><div className="copy-cell"><span>{row.email || '—'}</span>{row.email && <button className="icon-btn" aria-label="Copy email" title="Copy email" onClick={() => void copy(row.email, 'Email')}><Copy size={14}/></button>}</div></td>
+            <td data-label="Phone"><div className="copy-cell"><span>{row.phone || '—'}</span>{row.phone && <button className="icon-btn" aria-label="Copy phone" title="Copy phone" onClick={() => void copy(row.phone, 'Phone')}><Copy size={14}/></button>}</div></td>
+            <td data-label="Plan"><span className="status-pill status-active">Canva Lifetime</span></td>
+            <td data-label="Purchased">{displayDate(row.purchaseDate)}</td>
+            <td data-label="Order status"><span className={'status-pill ' + statusClass(row.orderStatus)}>{row.orderStatus}</span></td>
+            <td data-label="Export"><button className="secondary-btn compact" aria-label="Export customer to Excel" title="Export customer to Excel" disabled={busy||!!error} onClick={() => exportExcel([row], true)}><Download size={14}/> Excel</button></td>
           </tr>)}</tbody>
         </table>
         {busy && <div className="empty-state" role="status">Loading all Canva customer records…</div>}
         {!busy && !error && filtered.length === 0 && <div className="empty-state"><Users size={22}/><p>{rows.length ? 'No records match the selected filters.' : 'No Canva customer records found.'}</p></div>}
       </div>
+      {!busy&&filtered.length>50&&<div className="directory-pagination" aria-label="Canva customer pages"><button className="secondary-btn compact" disabled={currentPage<=1} onClick={()=>setPage(currentPage-1)}>Previous</button><span>Page {currentPage} of {maxPage}</span><button className="secondary-btn compact" disabled={currentPage>=maxPage} onClick={()=>setPage(currentPage+1)}>Next</button></div>}
       <p className="muted small-text" style={{ marginTop: 12 }}>Canva is provided as lifetime access. Historical orders and customer invitation details are retained; no recurring renewal or expiry date applies.</p>
     </section>
   )
