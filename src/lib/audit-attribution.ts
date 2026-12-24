@@ -2,7 +2,6 @@ import { supabase } from './supabase'
 
 export type AuditLog = { id:string; actor_id:string|null; action:string; module:string; record_id:string|null; created_at:string }
 export type AuditProfile = { id:string; display_name:string; role:string; is_active:boolean }
-type CustomerSource = { id:string; created_by:string|null; created_at:string; updated_at:string }
 export async function requireAuditCEO() {
  const {data,error}=await supabase.rpc('current_user_is_super_admin')
  if(error||data!==true)throw new Error('Employee audit history is restricted to the Super Admin.')
@@ -12,29 +11,23 @@ export async function auditProfiles():Promise<AuditProfile[]> {
   if(error) throw new Error(error.message)
   return data??[]
 }
-export async function auditLogs(customerOnly=false):Promise<AuditLog[]> {
-  const rows:AuditLog[]=[]
-  for(let offset=0;;offset+=500){
-    let query=supabase.from('activity_logs').select('id,actor_id,action,module,record_id,created_at').order('created_at',{ascending:false}).order('id',{ascending:false})
-    if(customerOnly) query=query.eq('module','CUSTOMERS').in('action',['INSERT','UPDATE'])
-    const {data,error}=await query.range(offset,offset+499)
-    if(error) throw new Error(error.message)
-    rows.push(...(data??[]))
-    if(!data||data.length<500) return rows
-  }
+export async function auditLogs():Promise<AuditLog[]> {
+  const {data,error}=await supabase.from('activity_logs').select('id,actor_id,action,module,record_id,created_at').order('created_at',{ascending:false}).order('id',{ascending:false}).limit(50)
+  if(error)throw new Error(error.message)
+  return data??[]
 }
 export function actorLabel(id:string|null|undefined,profiles:AuditProfile[]) {
   if(!id) return 'Unknown'
   const found=profiles.find(p=>p.id===id)
   return found?.display_name||'Unknown account'
 }
-export function attributeCustomers(customers:CustomerSource[],logs:AuditLog[],profiles:AuditProfile[]) {
-  const creation=new Map<string,AuditLog>(), edits=new Map<string,AuditLog>()
-  for(const log of logs){if(log.module!=='CUSTOMERS'||!log.record_id)continue;if(log.action==='INSERT'&&!creation.has(log.record_id))creation.set(log.record_id,log);if(log.action==='UPDATE'&&!edits.has(log.record_id))edits.set(log.record_id,log)}
-  return Object.fromEntries(customers.map(c=>{
-    const inserted=creation.get(c.id),edited=edits.get(c.id)
-    const creator=inserted?inserted.actor_id:c.created_by
-    const hasUnloggedEdit=new Date(c.updated_at).getTime()>new Date(c.created_at).getTime()
-    return [c.id,{createdBy:actorLabel(creator,profiles),lastEditedBy:edited?actorLabel(edited.actor_id,profiles):hasUnloggedEdit?'Unknown':'Not edited',lastEditedAt:edited?.created_at??null}]
-  }))
+export type CustomerAttribution = {createdBy:string;lastEditedBy:string;lastEditedAt:string|null}
+export async function customerAttributions(customerIDs:string[]):Promise<Record<string,CustomerAttribution>> {
+  const result:Record<string,CustomerAttribution>={}
+  for(let i=0;i<customerIDs.length;i+=500){
+    const {data,error}=await supabase.rpc('crm_customer_attribution',{p_customer_ids:customerIDs.slice(i,i+500)})
+    if(error)throw new Error(error.message)
+    for(const row of data??[]) result[row.customer_id]={createdBy:row.created_by_name,lastEditedBy:row.last_edited_by_name,lastEditedAt:row.last_edited_at}
+  }
+  return result
 }

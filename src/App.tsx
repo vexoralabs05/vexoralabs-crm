@@ -26,13 +26,15 @@ import SettingsView from './components/SettingsView'
 import CanvaCustomersView from './components/CanvaCustomersView'
 import AdminManagementView from './components/AdminManagementView'
 import TeamChatView from './components/TeamChatView'
+import StaffPerformanceView from './components/StaffPerformanceView'
+import SystemHealthView from './components/SystemHealthView'
 import TeamChatNotifier from './components/TeamChatNotifier'
 import './admin-management.css'
 
 type Profile = { display_name: string; role: string; is_active: boolean; is_super_admin: boolean; avatar_path: string|null }
 type Product = Tables<'products'>
 type Price = Tables<'product_prices'>
-type Section = 'Overview' | 'Sales & Orders' | 'Customers' | 'Products' | 'VPN Subscriptions' | 'Finance' | 'Expenses' | 'Analytics' | 'Growth' | 'Chat' | 'Activity Log' | 'Settings' | 'Canva Customers' | 'Admin Management'
+type Section = 'Overview' | 'Sales & Orders' | 'Customers' | 'Products' | 'VPN Subscriptions' | 'Finance' | 'Expenses' | 'Analytics' | 'Growth' | 'Staff Performance' | 'System Health' | 'Chat' | 'Activity Log' | 'Settings' | 'Canva Customers' | 'Admin Management'
 type PermissionMap = Record<string, Record<string, boolean>>
 const SECTION_MODULE: Partial<Record<Section, string>> = { 'Overview': 'dashboard', 'Sales & Orders': 'sales_orders', 'Customers': 'customers', 'Canva Customers': 'canva_customers', 'Products': 'products', 'VPN Subscriptions': 'vpn_subscriptions', 'Finance': 'finance', 'Expenses': 'expenses', 'Analytics': 'analytics', 'Growth': 'finance', 'Activity Log': 'activity_logs' }
 
@@ -48,6 +50,8 @@ const navigation: { label: Section; icon: typeof LayoutDashboard; group: string 
   { label: 'Expenses', icon: CreditCard, group: 'FINANCE' },
   { label: 'Analytics', icon: ChartNoAxesCombined, group: 'INSIGHTS' },
   { label: 'Growth', icon: TrendingUp, group: 'INSIGHTS' },
+  { label: 'Staff Performance', icon: Users, group: 'INSIGHTS' },
+  { label: 'System Health', icon: Activity, group: 'SYSTEM' },
   { label: 'Activity Log', icon: Activity, group: 'SYSTEM' },
   { label: 'Settings', icon: Settings, group: 'SYSTEM' },
   { label: 'Admin Management', icon: ShieldCheck, group: 'SYSTEM' },
@@ -202,7 +206,7 @@ function App() {
   const visibleNavigation = navigation.filter(item => {
     if (isCEO) return true
     if (item.label==='Chat') return profile?.role==='ADMIN'&&profile.is_active===true
-    if (item.label==='Activity Log') return false
+    if (item.label==='Activity Log'||item.label==='Staff Performance'||item.label==='System Health') return false
     const moduleName = SECTION_MODULE[item.label]
     return Boolean(moduleName && adminPermissions[moduleName]?.view === true)
   })
@@ -245,6 +249,8 @@ function App() {
         {section === 'Analytics' && <AnalyticsView/>}
         {section === 'Growth' && (isCEO || adminPermissions.finance?.view === true) && <section className="content-section finance-workspace"><div className="page-heading"><div><p className="eyebrow">BUSINESS PERFORMANCE</p><h1>Growth</h1><p className="muted">Track your whole business, month by month, and explore a future run-rate estimate.</p></div></div><FinanceGrowthTrend businessDate={businessDate}/></section>}
         {section === 'Activity Log' && isCEO && <ActivityLogView/>}
+        {section === 'Staff Performance' && isCEO && <StaffPerformanceView businessDate={businessDate}/>}
+        {section === 'System Health' && isCEO && <SystemHealthView/>}
         {section === 'Settings' && isCEO && <SettingsView/>}
         {section === 'Chat' && <TeamChatView key={session.user.id} userId={session.user.id}/>}
         {section === 'Admin Management' && isCEO && <AdminManagementView onExpenses={()=>setSection('Expenses')} onActivity={()=>setSection('Activity Log')}/>}
