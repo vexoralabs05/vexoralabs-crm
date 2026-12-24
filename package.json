@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "predev": "node scripts/copy-logo.mjs",
-    "prebuild": "node scripts/copy-logo.mjs"
+    "prebuild": "node scripts/copy-logo.mjs",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs supabase/functions/crm-system-health/metrics.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.90.0",
@@ -22,6 +23,10 @@
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
     "typescript": "~5.7.2",
-    "vite": "^6.0.5"
+    "vite": "^6.0.5",
+    "wrangler": "4.177.0"
+  },
+  "engines": {
+    "node": ">=22.18.0 <25"
   }
 }

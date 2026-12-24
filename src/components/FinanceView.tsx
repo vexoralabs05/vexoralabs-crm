@@ -22,27 +22,29 @@ function FinanceDonut({title,subtitle,inflow,base,fees,refunds,remainder,loading
  </>}
  </article>
 }
-export default function FinanceView({businessDate}:{businessDate?:string}={}){
+export default function FinanceView({businessDate,refreshRevision=0}:{businessDate?:string;refreshRevision?:number}={}){
  const today=businessDay(businessDate),currentMonth=today.slice(0,7),priorMonth=previousMonth(currentMonth)
  const [selectedMonth,setSelectedMonth]=useState<string|null>(null),[asOfOverride,setAsOfOverride]=useState<string|null>(null)
  const month=selectedMonth??currentMonth
  const periodEnd=monthEnd(month)<today?monthEnd(month):today
  const asOf=asOfOverride&&asOfOverride>=month+'-01'&&asOfOverride<=periodEnd?asOfOverride:periodEnd
- const [rows,setRows]=useState<Tx[]>([]),[error,setError]=useState(''),[loading,setLoading]=useState(true),[page,setPage]=useState(0),[refresh,setRefresh]=useState(0)
- const [loadedAt,setLoadedAt]=useState('')
+ const [rows,setRows]=useState<Tx[]>([]),[error,setError]=useState(''),[loadingRaw,setLoading]=useState(true),[page,setPage]=useState(0),[refresh,setRefresh]=useState(0)
+ const [loadedAt,setLoadedAt]=useState(''),[loadedPeriod,setLoadedPeriod]=useState('')
+ const loading=loadingRaw||(!error&&loadedPeriod!==month+'|'+asOf+'|'+refreshRevision+'|'+refresh)
  const [query,setQuery]=useState(''),[eventFilter,setEventFilter]=useState('ALL')
  const selectMonth=(m:string)=>{if(m&&m<=currentMonth){setSelectedMonth(m===currentMonth?null:m);setAsOfOverride(null);setPage(0)}}
- useEffect(()=>{let active=true;setLoading(true);setError('');setPage(0);setQuery('');setEventFilter('ALL');setRows([]);setLoadedAt('');void(async()=>{
+ useEffect(()=>{setQuery('');setEventFilter('ALL')},[month,asOf])
+ useEffect(()=>{let active=true;setLoading(true);setError('');setPage(0);setRows([]);setLoadedAt('');void(async()=>{
   try{
    const out:Tx[]=[]
    for(let n=0;;n+=500){
     const {data,error}=await supabase.from('financial_transactions').select('id,event_type,event_key,occurred_on,description,source_table,direction,amount,expense_transfer_fee').gte('occurred_on',month+'-01').lte('occurred_on',asOf).order('occurred_on',{ascending:false}).order('id',{ascending:false}).range(n,n+499)
     if(error)throw new Error(error.message);out.push(...(data??[]));if(!data||data.length<500)break
    }
-   if(active){setRows(out);setLoadedAt(new Date().toLocaleTimeString('en-GB',{timeZone:'Asia/Colombo',hour:'2-digit',minute:'2-digit'}))}
+   if(active){setRows(out);setLoadedPeriod(month+'|'+asOf+'|'+refreshRevision+'|'+refresh);setLoadedAt(new Date().toLocaleTimeString('en-GB',{timeZone:'Asia/Colombo',hour:'2-digit',minute:'2-digit'}))}
   }catch(e){if(active)setError(e instanceof Error?e.message:'Could not load finance data.')}
   finally{if(active)setLoading(false)}
- })();return()=>{active=false}},[month,asOf,refresh])
+ })();return()=>{active=false}},[month,asOf,refresh,refreshRevision])
  const summary=useMemo(()=>financeSummary(rows),[rows])
  const daily=useMemo(()=>financeSummary(rows.filter(x=>x.occurred_on===asOf)),[rows,asOf])
  const events=useMemo(()=>[...new Set(rows.map(r=>r.event_type))].sort(),[rows])

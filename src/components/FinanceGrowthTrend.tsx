@@ -57,7 +57,7 @@ const axis=(v:number)=>Math.abs(v)>=1000?(v/1000).toFixed(0)+'k':String(v)
 const chartTip={background:'#19191f',border:'1px solid #383840',borderRadius:9,fontSize:12}
 const change=(value:number|null)=>value===null?'—':(value>0?'+':'')+money(value)
 const trendTone=(value:number|null)=>value===null?'muted':value<0?'growth-down':value>0?'growth-up':'muted'
-export default function FinanceGrowthTrend({businessDate}:{businessDate?:string}){
+export default function FinanceGrowthTrend({businessDate,refreshRevision=0}:{businessDate?:string;refreshRevision?:number}){
  const today=/^\d{4}-\d{2}-\d{2}$/.test(businessDate??'')?businessDate!:dayInColombo(new Date()),current=today.slice(0,7)
  const [rows,setRows]=useState<FinanceTrendRow[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[version,refresh]=useState(0)
  const [mode,setMode]=useState<'12'|'year'|'all'|'custom'>('12'),[customFrom,setCustomFrom]=useState(shiftMonth(current,-11)),[customTo,setCustomTo]=useState(current)
@@ -72,7 +72,7 @@ export default function FinanceGrowthTrend({businessDate}:{businessDate?:string}
   }catch(e){if(active)setError(e instanceof Error?e.message:'Unable to load financial trends.')}
   finally{if(active)setLoading(false)}})()
   return()=>{active=false}
- },[today,version])
+ },[today,version,refreshRevision])
  const first=rows[0]?.occurred_on.slice(0,7)
  const from=mode==='all'?first??current:mode==='year'?current.slice(0,4)+'-01':mode==='12'?shiftMonth(current,-11):customFrom
  const to=mode==='custom'?customTo:current
