@@ -124,6 +124,7 @@ export type Database = {
       }
       expenses: {
         Row: {
+          product_id: string | null
           transfer_fee: number
           amount: number
           category: string
@@ -145,6 +146,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           transfer_fee?: number
+          product_id?: string | null
           amount: number
           category: string
           created_at?: string
@@ -164,6 +166,7 @@ export type Database = {
         }
         Update: {
           transfer_fee?: number
+          product_id?: string | null
           amount?: number
           category?: string
           created_at?: string
@@ -181,7 +184,7 @@ export type Database = {
           updated_at?: string
           vendor?: string | null
         }
-        Relationships: []
+        Relationships: [{ foreignKeyName: "expenses_product_id_fkey"; columns: ["product_id"]; isOneToOne: false; referencedRelation: "products"; referencedColumns: ["id"] }]
       }
       financial_transactions: {
         Row: {
@@ -729,6 +732,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      create_expense_with_product: {
+        Args: { p_expense_number: string; p_category: string; p_division: string; p_description: string; p_amount: number; p_expense_date: string; p_vendor: string; p_is_paid: boolean; p_transfer_fee: number; p_product_id: string | null }
+        Returns: string
+      }
+      edit_expense_with_product: {
+        Args: { p_expense_id: string; p_expected_updated_at: string; p_description: string; p_amount: number; p_expense_date: string; p_category: string; p_division: string; p_vendor: string; p_payment_status: string; p_transfer_fee: number; p_product_id: string | null }
+        Returns: undefined
+      }
       create_expense_with_fee: {
         Args: { p_expense_number: string; p_category: string; p_division: string; p_description: string; p_amount: number; p_expense_date: string; p_vendor: string; p_is_paid: boolean; p_transfer_fee: number }
         Returns: string
