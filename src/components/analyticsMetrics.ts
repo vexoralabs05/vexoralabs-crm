@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase'
 export const TZ = 'Asia/Colombo'
-export const EXPENSE_TRANSFER_FEE = 25 // Reporting-only fee; stored expense/journal values are unchanged.
+export const EXPENSE_TRANSFER_FEE = 25 // Default for older expense/journal entries; zero is a valid explicit fee.
+const transferFee=(value:number|null|undefined)=>value!==null&&value!==undefined&&Number(value)===0?0:EXPENSE_TRANSFER_FEE
 export const money = (n:number) => new Intl.NumberFormat('en-LK',{style:'currency',currency:'LKR',maximumFractionDigits:2}).format(n)
 export const dayInColombo = (date:Date) => {
   const parts = new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date)
@@ -16,8 +17,8 @@ export const validExpense=(row:{payment_status:string})=>row.payment_status!=='V
 type Order={id:string;order_date:string;total_amount:number;status:string;customer_id:string|null}
 type Payment={id:string;amount:number;payment_date:string;status:string}
 type Refund={id:string;amount:number;refund_date:string;status:string}
-type Expense={id:string;amount:number;expense_date:string;payment_status:string;division:string;category:string}
-type CostPayment={id:string;amount:number;occurred_on:string}
+type Expense={id:string;amount:number;expense_date:string;payment_status:string;division:string;category:string;transfer_fee?:number|null}
+type CostPayment={id:string;amount:number;occurred_on:string;expense_transfer_fee?:number|null}
 type Customer={id:string;created_at:string}
 type Line={id:string;order_id:string;product_id:string|null;item_name:string;division:string;quantity:number;unit_cost:number|null;line_total:number}
 type Subscription={id:string;status:string;expiry_date:string}
@@ -42,8 +43,8 @@ export async function loadAnalytics(period:Period, includeSubscriptions=true):Pr
     paged<Order>((a,b)=>supabase.from('orders').select('id,order_date,total_amount,status,customer_id').gte('order_date',start).lt('order_date',end).order('id').range(a,b)),
     paged<Payment>((a,b)=>supabase.from('payments').select('id,amount,payment_date,status').gte('payment_date',start).lt('payment_date',end).order('id').range(a,b)),
     paged<Refund>((a,b)=>supabase.from('refunds').select('id,amount,refund_date,status').gte('refund_date',start).lt('refund_date',end).order('id').range(a,b)),
-    paged<Expense>((a,b)=>supabase.from('expenses').select('id,amount,expense_date,payment_status,division,category').gte('expense_date',start).lt('expense_date',end).order('id').range(a,b)),
-    paged<CostPayment>((a,b)=>supabase.from('financial_transactions').select('id,amount,occurred_on').eq('event_type','EXPENSE_PAID').eq('source_table','expenses').like('event_key','EXPENSE_PAID:%').gte('occurred_on',start).lt('occurred_on',end).order('id').range(a,b)),
+    paged<Expense>((a,b)=>supabase.from('expenses').select('id,amount,expense_date,payment_status,division,category,transfer_fee').gte('expense_date',start).lt('expense_date',end).order('id').range(a,b)),
+    paged<CostPayment>((a,b)=>supabase.from('financial_transactions').select('id,amount,occurred_on,expense_transfer_fee').eq('event_type','EXPENSE_PAID').eq('source_table','expenses').like('event_key','EXPENSE_PAID:%').gte('occurred_on',start).lt('occurred_on',end).order('id').range(a,b)),
     paged<Customer>((a,b)=>supabase.from('customers').select('id,created_at').lt('created_at',localMidnightUtc(end)).order('id').range(a,b)),
     includeSubscriptions?paged<Subscription>((a,b)=>supabase.from('subscriptions').select('id,status,expiry_date').order('id').range(a,b)):Promise.resolve([])
   ])
@@ -65,14 +66,14 @@ export function summarize(data:AnalyticsData,period:Period) {
   const cash=total(data.payments.filter(p=>within(p.payment_date,period)&&p.status==='RECEIVED'),p=>p.amount)
   const refunds=total(data.refunds.filter(r=>within(r.refund_date,period)&&r.status==='COMPLETED'),r=>r.amount)
   const accruedBase=total(expenses,e=>e.amount)
-  const accruedFees=expenses.length*EXPENSE_TRANSFER_FEE
+  const accruedFees=total(expenses,e=>transferFee(e.transfer_fee))
   const accrued=accruedBase+accruedFees
   const paidRows=data.costPayments.filter(p=>within(p.occurred_on,period))
   const paidBase=total(paidRows,p=>p.amount)
-  const paidFees=paidRows.length*EXPENSE_TRANSFER_FEE
+  const paidFees=total(paidRows,p=>transferFee(p.expense_transfer_fee))
   const paid=paidBase+paidFees
-  const unpaid=total(expenses.filter(e=>e.payment_status==='UNPAID'),e=>Number(e.amount)+EXPENSE_TRANSFER_FEE)
-  const partiallyPaid=total(expenses.filter(e=>e.payment_status==='PARTIALLY_PAID'),e=>Number(e.amount)+EXPENSE_TRANSFER_FEE)
+  const unpaid=total(expenses.filter(e=>e.payment_status==='UNPAID'),e=>Number(e.amount)+transferFee(e.transfer_fee))
+  const partiallyPaid=total(expenses.filter(e=>e.payment_status==='PARTIALLY_PAID'),e=>Number(e.amount)+transferFee(e.transfer_fee))
   const costed=items.filter(item=>item.unit_cost!==null&&item.unit_cost!==undefined)
   const margin=total(costed,item=>item.line_total-Number(item.unit_cost)*item.quantity)
   const customerDates=new Map(data.customers.map(c=>[c.id,dayInColombo(new Date(c.created_at))]))
