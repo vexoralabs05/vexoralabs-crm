@@ -5,3 +5,7 @@ dist/
 !.env.example
 *.local
 .DS_Store
+public/vex.jpg
+public/bg.jpeg
+public/profile-photo-01.jpg
+public/profile-photo-02.jpg
