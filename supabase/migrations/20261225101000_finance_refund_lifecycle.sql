@@ -222,17 +222,17 @@ create or replace function public.record_order_payment(
  p_order_id uuid,p_amount numeric,p_payment_method text default 'OTHER',
  p_reference text default null,p_payment_date date default (now() at time zone 'Asia/Colombo')::date
 ) returns uuid language sql security invoker set search_path=''
-as $ select private.record_order_payment($1,$2,$3,$4,$5); $;
+as $$ select private.record_order_payment($1,$2,$3,$4,$5); $$;
 create or replace function public.create_refund(
  p_order_id uuid,p_amount numeric,p_reason text default null,
  p_payment_id uuid default null,p_refund_date date default (now() at time zone 'Asia/Colombo')::date
 ) returns uuid language sql security invoker set search_path=''
-as $ select private.create_refund($1,$2,$3,$4,$5); $;
+as $$ select private.create_refund($1,$2,$3,$4,$5); $$;
 create or replace function public.edit_order_with_items(
  p_order_id uuid,p_customer_id uuid,p_order_date date,p_items jsonb,
  p_discount_amount numeric default 0,p_due_date date default null,p_notes text default null,
  p_payment_amount numeric default 0,p_payment_method text default 'OTHER',
  p_payment_reference text default null,p_payment_date date default (now() at time zone 'Asia/Colombo')::date
 ) returns void language sql security invoker set search_path=''
-as $ select private.edit_order_with_items($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11); $;
+as $$ select private.edit_order_with_items($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11); $$;
 notify pgrst,'reload schema';
