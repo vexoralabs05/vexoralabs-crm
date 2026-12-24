@@ -11,7 +11,6 @@ begin
  return new;
 end;$$;
 revoke all on function private.capture_expense_transfer_fee() from public,anon,authenticated;
-drop trigger if exists expense_fee_snapshot on public.financial_transactions;
 create trigger expense_fee_snapshot before insert on public.financial_transactions for each row
 when(new.source_table='expenses' and new.event_type in ('EXPENSE_ACCRUED','EXPENSE_PAID'))
 execute function private.capture_expense_transfer_fee();
