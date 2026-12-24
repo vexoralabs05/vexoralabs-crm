@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase'
 import { expenseCategoryBreakdown, hasProfitRecords, inferredOpening, monthEnd, parseBaseline, periodSummary, previousMonth, profitGrowth, projectedFunds } from '../lib/overview-finance'
 import type { Baseline, ExpenseTotal, FinanceEvent, OrderTotal, RefundTotal } from '../lib/overview-finance'
 import '../overview.css'
+import VpnSalesBreakdown from './VpnSalesBreakdown'
 import { addDays, emptyProductSales, loadProductSales, productSalesSummary } from './analyticsMetrics'
 import type { ProductSalesData } from './analyticsMetrics'
 type Page<T>={data:T[]|null;error:{message:string}|null}
@@ -18,6 +19,7 @@ async function allRows<T>(read:(from:number,to:number)=>PromiseLike<Page<T>>):Pr
   if(!data||data.length<500)return out
  }
 }
+const overviewProductName=(name:string)=>/^singapore vpn$/i.test(name.trim())?'VPN':name
 const money=(n:number|null)=>n===null?'Not set':new Intl.NumberFormat('en-LK',{style:'currency',currency:'LKR',maximumFractionDigits:2,minimumFractionDigits:0}).format(n)
 const monthLabel=(s:string)=>new Date(s+'-01T00:00:00').toLocaleDateString('en',{month:'long',year:'numeric'})
 const dataKey='finance_baseline_v1'
@@ -160,10 +162,11 @@ export default function OwnerOverview({today,name,customers,subscriptions,onNewS
 
   <div className="panel pro-product-performance">
    <div className="panel-heading"><div><h2>Product sales this month</h2><p className="muted">{monthLabel(actualMonth)} · product revenue after discounts and received payments</p></div><button className="secondary-btn" onClick={onAnalytics}>Product analytics <ArrowUpRight size={14}/></button></div>
-   <div className="pro-product-leader"><span>Top-selling product</span><b>{productReady?(productReport.leaderBySales?.name??'No recorded sales'):'—'}</b><strong>{productReady&&productReport.leaderBySales?money(productReport.leaderBySales.booked):'—'}</strong></div>
-   {productError?<p className="error-text" role="alert">{productError}</p>:!productReady?<p className="muted">Loading product sales…</p>:<div className="pro-product-grid">{productRows.map((row,i)=><article className="pro-product-card" key={row.key}><div><b>{row.name}</b><span className="pill">{i===0&&row.booked>0?'TOP SALES':row.division}</span></div><strong>{money(row.booked)}</strong><small>Booked sales · {row.units} units</small><div className="pro-product-cash"><span>Cash received <b>{money(row.received)}</b></span><span>After refunds <b>{money(row.netCash)}</b></span></div></article>)}</div>}
+   <div className="pro-product-leader"><span>Top-selling product</span><b>{productReady?(productReport.leaderBySales?overviewProductName(productReport.leaderBySales.name):'No recorded sales'):'—'}</b><strong>{productReady&&productReport.leaderBySales?money(productReport.leaderBySales.booked):'—'}</strong></div>
+   {productError?<p className="error-text" role="alert">{productError}</p>:!productReady?<p className="muted">Loading product sales…</p>:<div className="pro-product-grid">{productRows.map((row,i)=><article className="pro-product-card" key={row.key}><div><b>{overviewProductName(row.name)}</b><span className="pill">{i===0&&row.booked>0?'TOP SALES':row.division}</span></div><strong>{money(row.booked)}</strong><small>Booked sales · {row.units} units</small><div className="pro-product-cash"><span>Cash received <b>{money(row.received)}</b></span><span>After refunds <b>{money(row.netCash)}</b></span></div></article>)}</div>}
    {productReady&&(productReport.unallocatedCash!==0||productReport.unallocatedRefunds!==0||productReport.unallocatedBooked!==0)&&<p className="muted pro-note">Some mixed-product or unknown records cannot be attributed to a single product. See Analytics for unallocated amounts and details.</p>}
   </div>
+  <VpnSalesBreakdown data={productData} period={productPeriod} ready={productReady}/>
   <div className="panel pro-expense-analysis">
    <div className="panel-heading"><div><h2>Current month expense analysis</h2><p className="muted">{monthLabel(actualMonth)} · recorded costs including transfer fees</p></div><span className="pill">{ready?categories.length+' CATEGORIES':'LOADING'}</span></div>
    <div className="pro-cost-totals"><div><small>Base expenses</small><b>{shown(actualStats.accruedBase)}</b></div><div><small>Transfer fees</small><b>{shown(actualStats.accruedFees)}</b></div><div><small>Total cost</small><b>{shown(actualStats.accrued)}</b></div></div>

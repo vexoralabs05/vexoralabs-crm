@@ -112,3 +112,11 @@
 @media(max-width:500px){.sales-catalog-grid{grid-template-columns:minmax(0,1fr)}.sales-catalog-card{min-height:83px;padding:12px}.sales-catalog-icon{width:40px;height:40px}.sales-plan-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.sales-plan-card{padding:11px}.sales-plan-card strong{font-size:12px}.sales-vpn-grid textarea{font-size:16px}}
 @media(max-width:365px){.sales-plan-grid{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){.sales-catalog-card{transition:none}}
+
+.vpn-customer-name{display:flex;flex-direction:column;gap:6px;margin:12px 0;color:#ddd;font-weight:600;font-size:13px}
+.vpn-customer-name input{width:100%;min-width:0}
+.vpn-import-charge-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;padding:12px;border:1px solid var(--line,#35353e);border-radius:10px;background:#17171d}
+.vpn-import-charge-summary>div{min-width:0;display:flex;flex-direction:column;gap:4px}
+.vpn-import-charge-summary span{font-size:11px;color:#aaaab5}
+.vpn-import-charge-summary b,.vpn-import-charge-summary strong{font-size:16px;overflow-wrap:anywhere}
+@media(max-width:350px){.vpn-import-charge-summary{grid-template-columns:1fr}}
