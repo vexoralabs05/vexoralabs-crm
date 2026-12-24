@@ -2,11 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowLeft, MessageCircle, RefreshCw, Search, Send, Users } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { requestChatUnread, CHAT_UNREAD_EVENT } from './TeamChatNotifier'
-import type { ChatUnreadDetail, ChatUnreadRow } from './TeamChatNotifier'
+import { requestChatUnread, CHAT_UNREAD_EVENT, CHAT_ROSTER_EVENT } from './TeamChatNotifier'
+import type { ChatUnreadDetail, ChatUnreadRow, ChatRosterDetail, ChatStaff } from './TeamChatNotifier'
 import './team-chat.css'
 
-type Staff = {user_id:string;display_name:string;unread_count:number}
+type Staff = ChatStaff
 type Message = {id:number;sender_id:string;sender_name:string;recipient_id:string|null;body:string;created_at:string}
 type Thread = string|null|undefined
 // Narrow RPC bridge keeps the call contracts explicit while generated database types are updated.
@@ -17,6 +17,7 @@ const dayFormat=new Intl.DateTimeFormat('en-LK',{timeZone:'Asia/Colombo',dateSty
 const timeFormat=new Intl.DateTimeFormat('en-LK',{timeZone:'Asia/Colombo',hour:'numeric',minute:'2-digit'})
 const day=(s:string)=>dayFormat.format(new Date(s))
 const time=(s:string)=>timeFormat.format(new Date(s))
+const presence=(s:Staff)=>s.online?'Online':s.last_seen?'Last seen '+day(s.last_seen)+' · '+time(s.last_seen):'Offline · last seen unavailable'
 const initial=(name:string)=>name.trim().slice(0,2).toUpperCase()||'ST'
 const recent=(rows:Message[])=>rows.filter(m=>Date.parse(m.created_at)>=Date.now()-7*86400000)
 const mergeMessages=(existing:Message[], next:Message[])=>recent([...new Map([...existing,...next].map(m=>[m.id,m])).values()]).sort((a,b)=>a.id-b.id)
@@ -45,29 +46,23 @@ export default function TeamChatView({userId}:{userId:string}){
   const pageRestore=useRef<{height:number;top:number}|null>(null)
   const unreadCount=(id:Thread)=>Number(unreads.find(row=>row.thread_user_id===id)?.unread_count??0)
   useEffect(()=>{
-    let alive=true,inFlight=false
-    const load=async()=>{
-      if(!alive||inFlight||document.hidden)return
-      inFlight=true
-      try{
-        const {data,error}=await chat.rpc('crm_chat_roster')
-        if(error)throw error
-        if(alive){setRoster(data??[]);setRosterReady(true);setRosterError('')}
-      }catch(e){if(alive)setRosterError(errorText(e))}finally{inFlight=false}
-    }
     const receive=(event:Event)=>{
       const detail=(event as CustomEvent<ChatUnreadDetail>).detail
       if(detail?.userId!==userId)return
       setUnreads(detail.rows)
       setSavedFormer(previous=>[...new Set([...previous,...detail.rows.filter(x=>x.thread_user_id!==null).map(x=>x.thread_user_id as string)])])
     }
-    const wake=()=>{if(!document.hidden){void load();requestChatUnread(userId)}}
+    const receiveRoster=(event:Event)=>{
+      const detail=(event as CustomEvent<ChatRosterDetail>).detail
+      if(detail?.userId!==userId)return
+      if(detail.rows){setRoster(detail.rows);setRosterReady(true);setRosterError('')}
+      else {setRosterReady(false);setRosterError(detail.error??'Staff directory unavailable')}
+    }
+    const wake=()=>{if(!document.hidden)requestChatUnread(userId)}
     window.addEventListener(CHAT_UNREAD_EVENT,receive)
-    window.addEventListener('focus',wake)
-    document.addEventListener('visibilitychange',wake)
+    window.addEventListener(CHAT_ROSTER_EVENT,receiveRoster)
     wake()
-    const timer=window.setInterval(()=>void load(),60000)
-    return()=>{alive=false;window.clearInterval(timer);window.removeEventListener(CHAT_UNREAD_EVENT,receive);window.removeEventListener('focus',wake);document.removeEventListener('visibilitychange',wake)}
+    return()=>{window.removeEventListener(CHAT_UNREAD_EVENT,receive);window.removeEventListener(CHAT_ROSTER_EVENT,receiveRoster)}
   },[userId])
   const pick=(id:Thread)=>{
     if(id===selectedRef.current)return
@@ -161,10 +156,10 @@ export default function TeamChatView({userId}:{userId:string}){
   const searchText=search.trim().toLowerCase()
   const activeRows=roster.filter(x=>x.display_name.toLowerCase().includes(searchText))
   const formerRows=savedFormer.filter(id=>!roster.some(x=>x.user_id===id)&&!searchText)
-  function row(id:string|null,label:string,count:number,sub:string){
+  function row(id:string|null,label:string,count:number,sub:string,online=false){
     return <button key={id??'team'} type="button" className={'team-chat-contact'+(thread===id?' selected':'')} onClick={()=>pick(id)} aria-current={thread===id?'true':undefined}>
       <span className={'team-chat-avatar'+(id===null?' team-chat-team':'')}>{id===null?<Users size={20}/>:initial(label)}</span>
-      <span className="team-chat-contact-name"><strong>{label}</strong><small>{sub}</small></span>
+      <span className="team-chat-contact-name"><strong>{label}</strong><small className={online?'team-chat-online':undefined}>{online&&<i className="team-chat-online-dot"/>}{sub}</small></span>
       {count>0&&<span className="team-chat-count" aria-label={count+' unread'}>{count>99?'99+':count}</span>}
     </button>
   }
@@ -177,13 +172,13 @@ export default function TeamChatView({userId}:{userId:string}){
         {(!searchText||'team broadcast'.includes(searchText))&&row(null,'Team broadcast',unreadCount(null),'Everyone on the active team')}
         <p className="team-chat-list-label">DIRECT MESSAGES</p>
         {!rosterReady&&!rosterError&&<p className="muted">Loading team…</p>}
-        {activeRows.map(x=>row(x.user_id,x.display_name,unreads.length?unreadCount(x.user_id):Number(x.unread_count),'Team member'))}
+        {activeRows.map(x=>row(x.user_id,x.display_name,unreads.length?unreadCount(x.user_id):Number(x.unread_count),presence(x),x.online))}
         {formerRows.map((id,i)=>row(id,'Former staff '+(i+1),unreadCount(id),'Read-only history'))}
         {rosterReady&&activeRows.length===0&&formerRows.length===0&&<p className="muted team-chat-empty-list">No matching team members.</p>}
       </aside>
       {thread===undefined?<div className="team-chat-placeholder"><MessageCircle size={42}/><h2>Start a conversation</h2><p className="muted">Select a staff member or broadcast to the team.</p></div>:
         <div className="team-chat-thread">
-          <header className="team-chat-header"><button type="button" className="icon-btn team-chat-back" onClick={()=>pick(undefined)} aria-label="Back to conversations"><ArrowLeft size={21}/></button><span className="team-chat-avatar">{thread===null?<Users size={20}/>:initial(name)}</span><div><strong>{name}</strong><small>{thread===null?'Visible to all active staff':active?'Private direct message':'Read-only conversation'}</small></div><button type="button" className="icon-btn team-chat-refresh" title="Refresh messages" aria-label="Refresh messages" onClick={()=>void loadLatestRef.current?.()} disabled={busy}><RefreshCw size={17}/></button></header>
+          <header className="team-chat-header"><button type="button" className="icon-btn team-chat-back" onClick={()=>pick(undefined)} aria-label="Back to conversations"><ArrowLeft size={21}/></button><span className="team-chat-avatar">{thread===null?<Users size={20}/>:initial(name)}</span><div><strong>{name}</strong><small>{thread===null?'Visible to all active staff':current?presence(current):'Read-only conversation'}</small></div><button type="button" className="icon-btn team-chat-refresh" title="Refresh messages" aria-label="Refresh messages" onClick={()=>void loadLatestRef.current?.()} disabled={busy}><RefreshCw size={17}/></button></header>
           <div className="team-chat-messages" ref={listRef} role="log" aria-label={'Messages in '+name} aria-live="polite" onScroll={()=>{if(listRef.current){const el=listRef.current;stickBottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<65};void markVisible()}}>
             <p className="team-chat-expiry">History is retained for 7 days</p>
             {history.more&&<button type="button" className="secondary-btn team-chat-older" onClick={()=>void older()} disabled={olderBusy}>{olderBusy?'Loading…':'Load older messages'}</button>}
