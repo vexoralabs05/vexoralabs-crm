@@ -13,6 +13,7 @@ import type { Tables } from './types/database'
 import RenewalAlerts from './components/RenewalAlerts'
 import { EXPENSE_TRANSFER_FEE } from './lib/overview-finance'
 import TeamChatNotifier from './components/TeamChatNotifier'
+import {getMfaChallenge,MfaChallenge} from './components/OwnerMfa'
 import './admin-management.css'
 
 const CustomersView = lazy(() => import('./components/CustomersView'))
@@ -105,6 +106,8 @@ function App(){
  const [verified,setVerified]=useState<VerifiedWorkspace|null>(null)
  const [checking,setChecking]=useState(true)
  const [authError,setAuthError]=useState('')
+ const [mfa,setMfa]=useState<{uid:string;factors:Awaited<ReturnType<typeof getMfaChallenge>>}|null>(null)
+ const recheck=useRef<()=>void>(()=>{})
  const generation=useRef(0),activeUid=useRef<string|null>(null),signingOut=useRef(false)
  useEffect(()=>{
   let alive=true,sawEvent=false
@@ -112,7 +115,7 @@ function App(){
    if(!alive||(next&&signingOut.current))return
    const uid=next?.user.id??null,version=++generation.current,changed=uid!==activeUid.current
    activeUid.current=uid
-   if(changed||!next)setVerified(null)
+   if(changed||!next){setVerified(null);setMfa(null)}
    if(!next){setChecking(false);return}
    if(changed)setChecking(true)
    setAuthError('')
@@ -120,6 +123,10 @@ function App(){
    queueMicrotask(async()=>{
     if(!current())return
     try{
+     const factors=await getMfaChallenge()
+     if(!current())return
+     if(factors.length){setVerified(null);setMfa({uid:next.user.id,factors});setChecking(false);return}
+     setMfa(null)
      const {data,error}=await supabase.from('profiles').select('display_name,role,is_active').eq('id',next.user.id).maybeSingle()
      if(!current())return
      if(error)throw error
@@ -146,6 +153,7 @@ function App(){
     }catch(error){if(current()){setVerified(null);setChecking(false);setAuthError(error instanceof Error?error.message:'Unable to verify workspace access')}}
    })
   }
+  recheck.current=()=>{void supabase.auth.getSession().then(({data,error})=>{if(alive&&!error)apply(data.session)})}
   const {data:listener}=supabase.auth.onAuthStateChange((_event,next)=>{sawEvent=true;apply(next)})
   void supabase.auth.getSession().then(({data,error})=>{if(!alive||sawEvent)return;if(error){setChecking(false);setAuthError(error.message);return}apply(data.session)}).catch(()=>{if(alive&&!sawEvent){setChecking(false);setAuthError('Unable to check your session. Please sign in again.')}})
   return()=>{alive=false;generation.current+=1;activeUid.current=null;listener.subscription.unsubscribe()}
@@ -156,11 +164,12 @@ function App(){
   return error?.message??null
  }
  const signOut=async()=>{
-  signingOut.current=true;generation.current+=1;activeUid.current=null;setVerified(null);setChecking(true)
+  signingOut.current=true;generation.current+=1;activeUid.current=null;setVerified(null);setMfa(null);setChecking(true)
   try{const {error}=await supabase.auth.signOut();if(error)throw error;setAuthError('')}
   catch{setAuthError('Sign-out could not be confirmed by the server. Workspace access is locked here; sign in again to continue.')}
   finally{setChecking(false)}
  }
+ if(mfa&&mfa.uid===activeUid.current)return <MfaChallenge key={mfa.uid} factors={mfa.factors} onVerified={()=>recheck.current()} onSignOut={signOut}/>
  if(checking&&!verified)return <div className="boot-screen"><img className="brand-logo" src="/vex.jpg" alt="VEXORA LABS"/><span role="status">Verifying secure workspace…</span></div>
  if(!verified||verified.session.user.id!==activeUid.current)return <><Login onLogin={signIn}/>{authError&&<div className="toast-error" role="alert">{authError}<button aria-label="Dismiss error" onClick={()=>setAuthError('')}><X size={14}/></button></div>}</>
  return <Workspace key={verified.session.user.id+'|'+verified.profile.role+'|'+JSON.stringify(verified.permissions)} session={verified.session} profile={verified.profile} adminPermissions={verified.permissions} onSignOut={signOut}/>
