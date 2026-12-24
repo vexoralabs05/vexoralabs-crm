@@ -220,7 +220,7 @@ function App() {
         {section === 'Customers' && <CustomersView/>}
         {section === 'Canva Customers' && <CanvaCustomersView/>}
         {section === 'VPN Subscriptions' && <VpnImportView businessDate={businessDate} canImport={isCEO || adminPermissions.vpn_subscriptions?.create === true}/>}
-        {section === 'Finance' && <FinanceView/>}
+        {section === 'Finance' && <FinanceView businessDate={businessDate}/>}
         {section === 'Expenses' && <ExpensesView isSuperAdmin={isCEO} initialOpen={openExpense} canCreate={isCEO || adminPermissions.expenses?.create === true} onSaved={loadWorkspace}/>}
         {section === 'Analytics' && <AnalyticsView/>}
         {section === 'Activity Log' && <ActivityLogView/>}
