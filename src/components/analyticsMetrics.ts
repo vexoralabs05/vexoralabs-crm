@@ -20,12 +20,12 @@ type Refund={id:string;amount:number;refund_date:string;status:string;order_id?:
 type Expense={id:string;amount:number;expense_date:string;payment_status:string;division:string;category:string;transfer_fee?:number|null;product_id?:string|null}
 type CostPayment={id:string;amount:number;occurred_on:string;expense_transfer_fee?:number|null}
 type Customer={id:string;created_at:string}
-type Line={id:string;order_id:string;product_id:string|null;item_name:string;division:string;quantity:number;unit_cost:number|null;line_total:number;price_id?:string|null;sku_snapshot?:string|null;unit_price?:number}
+type Line={id:string;order_id:string;product_id:string|null;item_name:string;division:string;quantity:number;unit_cost?:number|null;line_total:number;price_id?:string|null;sku_snapshot?:string|null;unit_price?:number}
 type Subscription={id:string;status:string;expiry_date:string}
 type CatalogProduct={id:string;name:string;sku:string;division:string;is_active:boolean}
 type VpnPriceMeta={id:string;product_id:string;label:string;data_allowance:string|null}
 type VpnSubscriptionMeta={order_item_id:string|null;plan_name:string;notes:string|null;data_allowance:string|null}
-export type ProductSalesData={orders:Order[];payments:Payment[];refunds:Refund[];items:Line[];catalogProducts?:CatalogProduct[];vpnPrices?:VpnPriceMeta[];vpnSubscriptions?:VpnSubscriptionMeta[];expenses?:Expense[]}
+export type ProductSalesData={orders:Order[];payments:Payment[];refunds:Refund[];items:Line[];catalogProducts?:CatalogProduct[];vpnPrices?:VpnPriceMeta[];vpnSubscriptions?:VpnSubscriptionMeta[];expenses?:Expense[];costsVisible?:boolean}
 export const emptyProductSales:ProductSalesData={orders:[],payments:[],refunds:[],items:[],catalogProducts:[]}
 export type AnalyticsData=ProductSalesData&{expenses:Expense[];costPayments:CostPayment[];customers:Customer[];subscriptions:Subscription[]}
 export const emptyAnalytics:AnalyticsData={...emptyProductSales,expenses:[],costPayments:[],customers:[],subscriptions:[]}
@@ -44,7 +44,7 @@ async function paged<T>(query:(from:number,to:number)=>PromiseLike<QueryPage<T>>
 }
 // Keep booked sales and payment-date attribution separate. A payment this month may belong
 // to a sale from an earlier month, so fetch only its linked order and stored item snapshots.
-export async function loadProductSales(period:Period):Promise<ProductSalesData>{
+export async function loadProductSales(period:Period,includeCosts=false):Promise<ProductSalesData>{
   const {start,end}=period
   const [periodOrders,payments,refunds,catalogProducts,expenses]=await Promise.all([
     paged<Order>((a,b)=>supabase.from('orders').select('id,order_date,total_amount,status,customer_id').gte('order_date',start).lt('order_date',end).order('id').range(a,b)),
@@ -65,7 +65,23 @@ export async function loadProductSales(period:Period):Promise<ProductSalesData>{
   const items:Line[]=[]
   for(let i=0;i<itemIds.length;i+=100){
     const chunk=itemIds.slice(i,i+100)
-    items.push(...await paged<Line>((a,b)=>supabase.from('order_items').select('id,order_id,product_id,item_name,division,quantity,unit_cost,line_total,price_id,sku_snapshot,unit_price').in('order_id',chunk).order('id').range(a,b)))
+    items.push(...await paged<Line>((a,b)=>supabase.from('order_items').select('id,order_id,product_id,item_name,division,quantity,line_total,price_id,sku_snapshot,unit_price').in('order_id',chunk).order('id').range(a,b)))
+  }
+  let costsVisible=false
+  if(includeCosts){
+    const check=await supabase.rpc('current_user_is_super_admin')
+    if(check.error)throw new Error(check.error.message)
+    costsVisible=check.data===true
+    if(costsVisible){
+      const costs=new Map<string,number|null>()
+      for(let i=0;i<items.length;i+=100){
+        const {data,error}=await supabase.rpc('crm_order_item_costs',{p_item_ids:items.slice(i,i+100).map(x=>x.id)})
+        if(error)throw new Error(error.message)
+        for(const row of data??[])costs.set(row.id,row.unit_cost)
+      }
+      if(items.some(item=>!costs.has(item.id)))throw new Error('Order history changed while loading costs. Refresh to retry.')
+      for(const item of items)item.unit_cost=costs.get(item.id)??null
+    }
   }
   const vpnProducts=new Set(catalogProducts.filter(p=>p.division==='VPN'||p.sku==='VPN-SG').map(p=>p.id))
   const vpnOrderIds=new Set(periodOrders.filter(validOrder).map(o=>o.id))
@@ -76,12 +92,12 @@ export async function loadProductSales(period:Period):Promise<ProductSalesData>{
     (async()=>{for(let i=0;i<priceIds.length;i+=100)vpnPrices.push(...await paged<VpnPriceMeta>((a,b)=>supabase.from('product_prices').select('id,product_id,label,data_allowance').in('id',priceIds.slice(i,i+100)).order('id').range(a,b)))})(),
     (async()=>{const ids=vpnItems.map(x=>x.id);for(let i=0;i<ids.length;i+=100)vpnSubscriptions.push(...await paged<VpnSubscriptionMeta>((a,b)=>supabase.from('subscriptions').select('order_item_id,plan_name,notes,data_allowance').in('order_item_id',ids.slice(i,i+100)).order('id').range(a,b)))})()
   ])
-  return {orders,payments,refunds,items,catalogProducts,vpnPrices,vpnSubscriptions,expenses}
+  return {orders,payments,refunds,items,catalogProducts,vpnPrices,vpnSubscriptions,expenses,costsVisible}
 }
 export async function loadAnalytics(period:Period, includeSubscriptions=true):Promise<AnalyticsData>{
   const {start,end}=period
   const [productData,costPayments,customers,subscriptions]=await Promise.all([
-    loadProductSales(period),
+    loadProductSales(period,true),
     paged<CostPayment>((a,b)=>supabase.from('financial_transactions').select('id,amount,occurred_on,expense_transfer_fee').eq('event_type','EXPENSE_PAID').eq('source_table','expenses').like('event_key','EXPENSE_PAID:%').gte('occurred_on',start).lt('occurred_on',end).order('id').range(a,b)),
     paged<Customer>((a,b)=>supabase.from('customers').select('id,created_at').lt('created_at',localMidnightUtc(end)).order('id').range(a,b)),
     includeSubscriptions?paged<Subscription>((a,b)=>supabase.from('subscriptions').select('id,status,expiry_date').order('id').range(a,b)):Promise.resolve([])

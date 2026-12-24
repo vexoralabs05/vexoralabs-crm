@@ -257,6 +257,18 @@ function Workspace({session,profile,adminPermissions,onSignOut}:{session:Session
     rows.push(...(data??[]));if((data??[]).length<500)return rows
    }
   }
+  const loadCatalog=async():Promise<Product[]>=>{
+   const rows=await paginate<Omit<Product,'unit_cost'>>((a,b)=>supabase.from('products').select('id,sku,name,division,category,description,track_stock,stock_quantity,is_active,created_by,created_at,updated_at').order('created_at',{ascending:false}).order('id').range(a,b))
+   const costs=new Map<string,number|null>()
+   for(let offset=0;offset<rows.length;offset+=100){
+    if(!valid())throw new Error('Stale workspace request')
+    const {data,error}=await supabase.rpc('crm_catalog_costs',{p_product_ids:rows.slice(offset,offset+100).map(p=>p.id)})
+    if(error)throw error
+    for(const row of data??[])costs.set(row.id,row.unit_cost)
+   }
+   if(rows.some(p=>!costs.has(p.id)))throw new Error('Catalog changed while loading. Refresh to retry.')
+   return rows.map(p=>({...p,unit_cost:costs.get(p.id)??null}))
+  }
   type OrderMetric={total_amount:number;status:string}
   type ExpenseMetric={amount:number;payment_status:string;transfer_fee:number|null}
   const count=async(query:PromiseLike<{count:number|null;error:{message:string}|null}>)=>{const result=await query;if(result.error)throw result.error;return result.count??0}
@@ -265,7 +277,7 @@ function Workspace({session,profile,adminPermissions,onSignOut}:{session:Session
    !isCEO&&allowed('expenses')?paginate<ExpenseMetric>((a,b)=>supabase.from('expenses').select('amount,payment_status,transfer_fee').gte('expense_date',from).lt('expense_date',to).order('id').range(a,b)):Promise.resolve(null),
    allowed('customers')?count(supabase.from('customers').select('id',{count:'exact',head:true})):Promise.resolve(null),
    allowed('vpn_subscriptions')?count(supabase.from('subscriptions').select('id',{count:'exact',head:true}).eq('status','ACTIVE').gte('expiry_date',businessDate).lte('start_date',businessDate)):Promise.resolve(null),
-   allowed('products')?paginate<Product>((a,b)=>supabase.from('products').select('*').order('created_at',{ascending:false}).order('id').range(a,b)):Promise.resolve(null),
+   allowed('products')?loadCatalog():Promise.resolve(null),
    allowed('products')?paginate<Price>((a,b)=>supabase.from('product_prices').select('*').eq('is_active',true).order('amount').order('id').range(a,b)):Promise.resolve(null)
   ] as const)
   if(!valid())return
