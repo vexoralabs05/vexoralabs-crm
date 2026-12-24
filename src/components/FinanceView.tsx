@@ -7,7 +7,6 @@ import { monthEnd, previousMonth } from '../lib/overview-finance'
 import { businessDay } from './renewalDates'
 import { expenseFee,financeComposition,financeSummary,journalValue } from './finance-charts'
 import './finance-charts.css'
-import FinanceGrowthTrend from './FinanceGrowthTrend'
 
 type Tx=Pick<Tables<'financial_transactions'>,'id'|'event_type'|'event_key'|'occurred_on'|'description'|'source_table'|'direction'|'amount'|'expense_transfer_fee'>
 const money=(n:number)=>new Intl.NumberFormat('en-LK',{style:'currency',currency:'LKR',maximumFractionDigits:2,minimumFractionDigits:0}).format(n)
@@ -25,14 +24,14 @@ function FinanceDonut({title,subtitle,inflow,base,fees,refunds,remainder,loading
 }
 export default function FinanceView({businessDate}:{businessDate?:string}={}){
  const today=businessDay(businessDate),currentMonth=today.slice(0,7),priorMonth=previousMonth(currentMonth)
- const [selectedMonth,setSelectedMonth]=useState<string|null>(null),[asOfOverride,setAsOfOverride]=useState<string|null>(null),[growthTab,setGrowthTab]=useState(false)
+ const [selectedMonth,setSelectedMonth]=useState<string|null>(null),[asOfOverride,setAsOfOverride]=useState<string|null>(null)
  const month=selectedMonth??currentMonth
  const periodEnd=monthEnd(month)<today?monthEnd(month):today
  const asOf=asOfOverride&&asOfOverride>=month+'-01'&&asOfOverride<=periodEnd?asOfOverride:periodEnd
  const [rows,setRows]=useState<Tx[]>([]),[error,setError]=useState(''),[loading,setLoading]=useState(true),[page,setPage]=useState(0),[refresh,setRefresh]=useState(0)
  const [loadedAt,setLoadedAt]=useState('')
- const selectMonth=(m:string)=>{if(m&&m<=currentMonth){setGrowthTab(false);setSelectedMonth(m===currentMonth?null:m);setAsOfOverride(null);setPage(0)}}
- useEffect(()=>{if(growthTab)return;let active=true;setLoading(true);setError('');setPage(0);setRows([]);setLoadedAt('');void(async()=>{
+ const selectMonth=(m:string)=>{if(m&&m<=currentMonth){setSelectedMonth(m===currentMonth?null:m);setAsOfOverride(null);setPage(0)}}
+ useEffect(()=>{let active=true;setLoading(true);setError('');setPage(0);setRows([]);setLoadedAt('');void(async()=>{
   try{
    const out:Tx[]=[]
    for(let n=0;;n+=500){
@@ -42,16 +41,15 @@ export default function FinanceView({businessDate}:{businessDate?:string}={}){
    if(active){setRows(out);setLoadedAt(new Date().toLocaleTimeString('en-GB',{timeZone:'Asia/Colombo',hour:'2-digit',minute:'2-digit'}))}
   }catch(e){if(active)setError(e instanceof Error?e.message:'Could not load finance data.')}
   finally{if(active)setLoading(false)}
- })();return()=>{active=false}},[month,asOf,refresh,growthTab])
+ })();return()=>{active=false}},[month,asOf,refresh])
  const summary=useMemo(()=>financeSummary(rows),[rows])
  const daily=useMemo(()=>financeSummary(rows.filter(x=>x.occurred_on===asOf)),[rows,asOf])
  const visible=rows.slice(page*50,(page+1)*50)
  const show=(n:number)=>loading||error?'—':money(n)
  return <section className="content-section finance-workspace">
- <div className="page-heading"><div><p className="eyebrow">FINANCIAL CONTROL</p><h1>Finance</h1><p className="muted">Accrual revenue, actual receipts, costs and selected transfer fees.</p></div>{!growthTab&&<button className="secondary-btn" disabled={loading} onClick={()=>setRefresh(x=>x+1)}><RefreshCw size={15}/> {loading?'Refreshing…':'Refresh'}</button>}</div>
- <div className="panel finance-period-panel"><div className="finance-period-tabs" aria-label="Reporting period"><button className={!growthTab&&month===currentMonth?'selected':''} aria-pressed={!growthTab&&month===currentMonth} onClick={()=>selectMonth(currentMonth)}><b>Current Month</b><small>{fmtMonth(currentMonth)}</small></button><button className={!growthTab&&month===priorMonth?'selected':''} aria-pressed={!growthTab&&month===priorMonth} onClick={()=>selectMonth(priorMonth)}><b>Previous Month Records</b><small>{fmtMonth(priorMonth)}</small></button><button className={growthTab?'selected':''} aria-pressed={growthTab} onClick={()=>setGrowthTab(true)}><b>Business Growth</b><small>Month-by-month trends</small></button></div>
- {!growthTab&&<div className="finance-date-controls"><label><CalendarDays size={14}/> Reporting month<input aria-label="Reporting month" type="month" value={month} max={currentMonth} onChange={e=>selectMonth(e.target.value)}/></label><label><CalendarDays size={14}/> Through date<input aria-label="Finance through date" type="date" value={asOf} min={month+'-01'} max={periodEnd} onChange={e=>{if(e.target.value>=month+'-01'&&e.target.value<=periodEnd)setAsOfOverride(e.target.value)}}/></label><div className="finance-asof-label"><b>{fmtMonth(month)} · through {fmtDay(asOf)}</b><small className="muted">{loading?'Loading…':rows.length+' journal events'}{loadedAt?' · refreshed '+loadedAt+' Colombo':''}</small></div></div>}</div>
- {growthTab?<FinanceGrowthTrend businessDate={today}/>:<>
+ <div className="page-heading"><div><p className="eyebrow">FINANCIAL CONTROL</p><h1>Finance</h1><p className="muted">Accrual revenue, actual receipts, costs and selected transfer fees.</p></div>{<button className="secondary-btn" disabled={loading} onClick={()=>setRefresh(x=>x+1)}><RefreshCw size={15}/> {loading?'Refreshing…':'Refresh'}</button>}</div>
+ <div className="panel finance-period-panel"><div className="finance-period-tabs" aria-label="Reporting period"><button className={month===currentMonth?'selected':''} aria-pressed={month===currentMonth} onClick={()=>selectMonth(currentMonth)}><b>Current Month</b><small>{fmtMonth(currentMonth)}</small></button><button className={month===priorMonth?'selected':''} aria-pressed={month===priorMonth} onClick={()=>selectMonth(priorMonth)}><b>Previous Month Records</b><small>{fmtMonth(priorMonth)}</small></button></div>
+ <div className="finance-date-controls"><label><CalendarDays size={14}/> Reporting month<input aria-label="Reporting month" type="month" value={month} max={currentMonth} onChange={e=>selectMonth(e.target.value)}/></label><label><CalendarDays size={14}/> Through date<input aria-label="Finance through date" type="date" value={asOf} min={month+'-01'} max={periodEnd} onChange={e=>{if(e.target.value>=month+'-01'&&e.target.value<=periodEnd)setAsOfOverride(e.target.value)}}/></label><div className="finance-asof-label"><b>{fmtMonth(month)} · through {fmtDay(asOf)}</b><small className="muted">{loading?'Loading…':rows.length+' journal events'}{loadedAt?' · refreshed '+loadedAt+' Colombo':''}</small></div></div></div>
  <div className="metrics-grid">
  <div className="metric-card"><div className="metric-top">Sales revenue <div className="metric-icon red"><CircleDollarSign size={17}/></div></div><strong>{show(summary.revenue)}</strong><small>Confirmed order value</small></div>
  <div className="metric-card"><div className="metric-top">Cash received <div className="metric-icon green"><ArrowDownRight size={17}/></div></div><strong>{show(summary.cashIn)}</strong><small>Successful payment records</small></div>
@@ -67,6 +65,5 @@ export default function FinanceView({businessDate}:{businessDate?:string}={}){
  <div className="table-card"><table><thead><tr><th>DATE</th><th>EVENT</th><th>DESCRIPTION</th><th>DIRECTION</th><th>TOTAL</th></tr></thead><tbody>{visible.map(x=><tr key={x.id}><td>{fmtDay(x.occurred_on)}</td><td><span className="pill">{x.event_type}</span></td><td>{x.description||x.source_table}</td><td>{x.direction}</td><td><b>{money(journalValue(x))}</b>{expenseFee(x)>0&&<small className="muted" style={{display:'block'}}>{money(Number(x.amount))} + {money(expenseFee(x))} fee</small>}</td></tr>)}</tbody></table>{!loading&&!error&&rows.length===0&&<div className="empty-state">No financial transactions recorded from {fmtDay(month+'-01')} to {fmtDay(asOf)}.</div>}</div>
  {rows.length>50&&<div className="form-actions"><button className="secondary-btn" disabled={page===0} onClick={()=>setPage(p=>p-1)}>Previous</button><span className="muted">Page {page+1} of {Math.ceil(rows.length/50)}</span><button className="secondary-btn" disabled={(page+1)*50>=rows.length} onClick={()=>setPage(p=>p+1)}>Next</button></div>}
  <p className="muted">Monthly profit is based on recorded transactions and is provisional. Opening funds and the manually reported bank balance are separate, in Overview.</p>
- </>}
  </section>
 }

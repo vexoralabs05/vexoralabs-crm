@@ -4,7 +4,7 @@ import {
   Activity, ArrowUpRight, Box, BriefcaseBusiness,
   CalendarDays, ChartNoAxesCombined, ChevronDown, CircleDollarSign, Clock3, CreditCard,
   LayoutDashboard, LogOut, Menu, Package, Plus, Search, Settings, ShieldCheck,
-  ShoppingBag, Users, Wallet, Wifi, X,
+  ShoppingBag, TrendingUp, Users, Wallet, Wifi, X,
 } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { Session } from '@supabase/supabase-js'
@@ -17,6 +17,7 @@ import OwnerOverview from './components/OwnerOverview'
 import RenewalAlerts from './components/RenewalAlerts'
 import { EXPENSE_TRANSFER_FEE } from './lib/overview-finance'
 import FinanceView from './components/FinanceView'
+import FinanceGrowthTrend from './components/FinanceGrowthTrend'
 import VpnImportView from './components/VpnImportView'
 import AnalyticsView from './components/AnalyticsView'
 import ActivityLogView from './components/ActivityLogView'
@@ -28,9 +29,9 @@ import './admin-management.css'
 type Profile = { display_name: string; role: string; is_active: boolean }
 type Product = Tables<'products'>
 type Price = Tables<'product_prices'>
-type Section = 'Overview' | 'Sales & Orders' | 'Customers' | 'Products' | 'VPN Subscriptions' | 'Finance' | 'Expenses' | 'Analytics' | 'Activity Log' | 'Settings' | 'Canva Customers' | 'Admin Management'
+type Section = 'Overview' | 'Sales & Orders' | 'Customers' | 'Products' | 'VPN Subscriptions' | 'Finance' | 'Expenses' | 'Analytics' | 'Growth' | 'Activity Log' | 'Settings' | 'Canva Customers' | 'Admin Management'
 type PermissionMap = Record<string, Record<string, boolean>>
-const SECTION_MODULE: Partial<Record<Section, string>> = { 'Overview': 'dashboard', 'Sales & Orders': 'sales_orders', 'Customers': 'customers', 'Canva Customers': 'canva_customers', 'Products': 'products', 'VPN Subscriptions': 'vpn_subscriptions', 'Finance': 'finance', 'Expenses': 'expenses', 'Analytics': 'analytics', 'Activity Log': 'activity_logs' }
+const SECTION_MODULE: Partial<Record<Section, string>> = { 'Overview': 'dashboard', 'Sales & Orders': 'sales_orders', 'Customers': 'customers', 'Canva Customers': 'canva_customers', 'Products': 'products', 'VPN Subscriptions': 'vpn_subscriptions', 'Finance': 'finance', 'Expenses': 'expenses', 'Analytics': 'analytics', 'Growth': 'finance', 'Activity Log': 'activity_logs' }
 
 const CEO_EMAILS = ['shenolperera5@gmail.com', 'thenulvidusitha10@gmail.com']
 const navigation: { label: Section; icon: typeof LayoutDashboard; group: string }[] = [
@@ -43,6 +44,7 @@ const navigation: { label: Section; icon: typeof LayoutDashboard; group: string 
   { label: 'Finance', icon: Wallet, group: 'FINANCE' },
   { label: 'Expenses', icon: CreditCard, group: 'FINANCE' },
   { label: 'Analytics', icon: ChartNoAxesCombined, group: 'INSIGHTS' },
+  { label: 'Growth', icon: TrendingUp, group: 'INSIGHTS' },
   { label: 'Activity Log', icon: Activity, group: 'SYSTEM' },
   { label: 'Settings', icon: Settings, group: 'SYSTEM' },
   { label: 'Admin Management', icon: ShieldCheck, group: 'SYSTEM' },
@@ -223,6 +225,7 @@ function App() {
         {section === 'Finance' && <FinanceView businessDate={businessDate}/>}
         {section === 'Expenses' && <ExpensesView isSuperAdmin={isCEO} initialOpen={openExpense} canCreate={isCEO || adminPermissions.expenses?.create === true} onSaved={loadWorkspace}/>}
         {section === 'Analytics' && <AnalyticsView/>}
+        {section === 'Growth' && (isCEO || adminPermissions.finance?.view === true) && <section className="content-section finance-workspace"><div className="page-heading"><div><p className="eyebrow">BUSINESS PERFORMANCE</p><h1>Growth</h1><p className="muted">Track your whole business, month by month, and explore a future run-rate estimate.</p></div></div><FinanceGrowthTrend businessDate={businessDate}/></section>}
         {section === 'Activity Log' && <ActivityLogView/>}
         {section === 'Settings' && isCEO && <SettingsView/>}
         {section === 'Admin Management' && isCEO && <AdminManagementView/>}
