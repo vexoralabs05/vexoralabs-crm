@@ -16,7 +16,7 @@ export default function CustomerRecordDialog({customerId,canSeeContact,canSeeOrd
  useEffect(()=>{let alive=true;setCustomer(null);setOrders([]);setLines([]);setVpn([]);setErrors([]);setBusy(true);setPage(1);setVpnPage(1)
   const fail=(message:string)=>{if(alive)setErrors(current=>[...current,message])}
   const load=async()=>{
-   const result=await supabase.from('customers').select(canSeeContact?'id,name,customer_code,created_at,phone,email':'id,name,customer_code,created_at').eq('id',customerId).maybeSingle()
+   const result=canSeeContact?await supabase.from('customers').select('id,name,customer_code,created_at,phone,email').eq('id',customerId).maybeSingle():await supabase.from('customers').select('id,name,customer_code,created_at').eq('id',customerId).maybeSingle()
    if(!alive)return
    if(result.error||!result.data){fail('Customer record is unavailable under your current access.');setBusy(false);return}
    const basic=result.data as BasicCustomer&Partial<Pick<Customer,'phone'|'email'>>
