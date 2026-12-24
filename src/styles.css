@@ -586,3 +586,25 @@ tbody tr:hover td{background:rgba(117,241,251,.035)}
  .directory-pagination{gap:8px}
 }
 @media(max-width:350px){.customer-directory table tr,.product-directory table tr{grid-template-columns:minmax(0,1fr)}}
+
+/* Shared mobile record cards and accessible filter controls. */
+.expense-list-toolbar{display:flex;flex-wrap:wrap;align-items:end;gap:10px}.expense-list-toolbar label{display:grid;gap:4px;min-width:0}.expense-list-toolbar label:first-child{flex:1 1 210px}.record-search{min-height:44px;min-width:0;width:100%;padding:9px 12px;border:1px solid var(--line,#34343c);background:#0c181f;color:#edf8fc;border-radius:9px}.expense-list-toolbar .filter-select{min-height:44px}.vpn-workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}.vpn-workspace>.page-heading{margin:0}.vpn-import-disclosure{min-width:0}.vpn-import-disclosure summary{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;min-height:44px;list-style:none}.vpn-import-disclosure summary::-webkit-details-marker{display:none}.vpn-import-disclosure summary>span:first-child{display:flex;flex-direction:column;gap:4px;min-width:0}.vpn-import-disclosure summary small{font-size:12px;color:var(--muted);line-height:1.4}.vpn-import-disclosure[open] summary{margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--line)}.vpn-import-disclosure summary:focus-visible{outline:2px solid var(--focus-ring,#75f1fb);outline-offset:3px}.mobile-record-table:focus-visible{outline:2px solid var(--focus-ring,#75f1fb);outline-offset:3px}.mobile-record-table .copy-cell span{overflow-wrap:anywhere;word-break:break-word}.renewal-pagination{flex-wrap:wrap}.renewal-status{max-width:100%;overflow-wrap:anywhere}.renewal-history-heading label{width:100%;min-width:0}.renewal-history-heading input{min-width:0}.renewal-counts>*{min-width:0}.renewal-count small{overflow-wrap:anywhere}.finance-records-filter>button{justify-self:start}
+@media(max-width:720px){
+ .mobile-record-table.table-card{overflow:visible;min-width:0;background:none;border:0;box-shadow:none;backdrop-filter:none}
+ .mobile-record-table.table-card::before{content:none;display:none}
+ .mobile-record-table.table-card table,.mobile-record-table.table-card tbody{display:block;width:100%;max-width:100%;min-width:0}
+ .mobile-record-table.table-card thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+ .mobile-record-table.table-card tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:0;max-width:100%;padding:14px;margin:0 0 12px;background:var(--panel);border:1px solid var(--line);border-radius:13px}
+ .mobile-record-table.table-card td{display:flex;flex-direction:column;align-items:flex-start;min-width:0;padding:3px 0!important;border:none!important;gap:5px;white-space:normal;overflow-wrap:anywhere;line-height:1.45}
+ .mobile-record-table.table-card td::before{content:attr(data-label);font-size:11px;line-height:1.4;color:var(--muted);font-weight:500}
+ .mobile-record-table.table-card td:first-child,.mobile-record-table td[data-label="Actions"],.mobile-record-table td[data-label="Description"],.mobile-record-table td[data-label="Usage link"],.mobile-record-table td[data-label="Related product"],.mobile-record-table td[data-label="Email"]{grid-column:1/-1}
+ .mobile-record-table .copy-cell{max-width:100%;width:100%;min-width:0}
+ .mobile-record-table .copy-cell span{flex:1;min-width:0}
+ .mobile-record-table td .secondary-btn{min-height:44px;max-width:100%}
+ .mobile-record-table .status-pill,.mobile-record-table .pill{max-width:100%;white-space:normal}
+ .expense-list-toolbar{align-items:stretch}.expense-list-toolbar>label{flex:1 1 100%}.expense-list-toolbar .filter-select,.expense-list-toolbar input{width:100%;font-size:16px}.expense-list-toolbar button{min-height:44px}
+ .renewal-search,.finance-records-filter input,.finance-records-filter select,.finance-date-controls input{font-size:16px!important}
+ .renewal-counts{gap:8px}.renewal-count{padding:12px 8px;min-height:54px}
+ .renewal-tab{min-height:44px}.vpn-import-disclosure .vpn-grid{min-width:0;gap:12px}
+}
+@media(max-width:350px){.mobile-record-table.table-card tr{grid-template-columns:minmax(0,1fr)}}
