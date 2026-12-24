@@ -723,6 +723,20 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      edit_expense: {
+        Args: {
+          p_expense_id: string
+          p_expected_updated_at: string
+          p_description: string
+          p_amount: number
+          p_expense_date: string
+          p_category: string
+          p_division: string
+          p_vendor: string
+          p_payment_status: string
+        }
+        Returns: undefined
+      }
       create_expense: {
         Args: {
           p_amount: number
