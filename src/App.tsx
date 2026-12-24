@@ -96,6 +96,7 @@ function App() {
   const [authReady, setAuthReady] = useState(false)
   const [authError, setAuthError] = useState('')
   const [section, setSection] = useState<Section>('Overview')
+  const [chatTarget,setChatTarget]=useState<{thread:string|null;version:number}|null>(null)
   const [mobileNav, setMobileNav] = useState(false)
   const [openSale,setOpenSale]=useState(false)
   const [openExpense,setOpenExpense]=useState(false)
@@ -252,11 +253,11 @@ function App() {
         {section === 'Staff Performance' && isCEO && <StaffPerformanceView businessDate={businessDate}/>}
         {section === 'System Health' && isCEO && <SystemHealthView/>}
         {section === 'Settings' && isCEO && <SettingsView/>}
-        {section === 'Chat' && <TeamChatView key={session.user.id} userId={session.user.id}/>}
+        {section === 'Chat' && <TeamChatView key={session.user.id} userId={session.user.id} openThread={chatTarget}/>}
         {section === 'Admin Management' && isCEO && <AdminManagementView onExpenses={()=>setSection('Expenses')} onActivity={()=>setSection('Activity Log')}/>}
       </div>
     </main>
-    <TeamChatNotifier key={session.user.id} userId={session.user.id} onOpen={()=>{setOpenSale(false);setOpenExpense(false);setSection('Chat');setMobileNav(false)}}/>
+    <TeamChatNotifier key={session.user.id} userId={session.user.id} onOpen={(thread)=>{setChatTarget(thread===undefined?null:{thread,version:Date.now()});setOpenSale(false);setOpenExpense(false);setSection('Chat');setMobileNav(false)}}/>
     {showProduct && (canCreateProduct || canUpdateProduct) && <ProductModal product={editingProduct} existingPrices={prices.filter(p => p.product_id === editingProduct?.id)} onClose={() => setShowProduct(false)} onSaved={() => { setShowProduct(false); setEditingProduct(null); void loadWorkspace() }}/>}
   </div>
 }

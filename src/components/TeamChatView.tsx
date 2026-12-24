@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { ArrowLeft, MessageCircle, RefreshCw, Search, Send, Users } from 'lucide-react'
+import { ArrowLeft, Check, CheckCheck, MessageCircle, RefreshCw, Search, Send, Users } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { requestChatUnread, CHAT_UNREAD_EVENT, CHAT_ROSTER_EVENT, CHAT_CONNECTION_EVENT, CHAT_MESSAGE_EVENT, chatNotificationEnabled, toggleChatNotifications } from './TeamChatNotifier'
 import type { ChatUnreadDetail, ChatUnreadRow, ChatRosterDetail, ChatStaff, ChatConnectionDetail, ChatMessageDetail } from './TeamChatNotifier'
@@ -9,8 +9,11 @@ import './team-chat.css'
 type Staff = ChatStaff
 type Message = {id:number;sender_id:string;sender_name:string;recipient_id:string|null;body:string;created_at:string}
 type Thread = string|null|undefined
+type ReadStatus={message_id:number;read_count:number;recipient_count:number}
+type AvatarRow={user_id:string;avatar_path:string}
+const safePhoto=(p:unknown):p is string=>typeof p==='string'&&/^\/profile-photo-\d{2}\.jpg$/.test(p)
 // Narrow RPC bridge keeps the call contracts explicit while generated database types are updated.
-type Rpc = {rpc(name:'crm_chat_roster',args?:Record<string,never>):PromiseLike<{data:Staff[]|null;error:{message:string}|null}>;rpc(name:'crm_chat_history',args:{p_thread_user_id:string|null;p_before_id:number|null;p_limit:number}):PromiseLike<{data:Message[]|null;error:{message:string}|null}>;rpc(name:'crm_chat_send',args:{p_recipient_id:string|null;p_body:string}):PromiseLike<{data:number|null;error:{message:string}|null}>;rpc(name:'crm_chat_mark_read',args:{p_thread_user_id:string|null;p_through_id:number}):PromiseLike<{data:unknown;error:{message:string}|null}>}
+type Rpc = {rpc(name:'crm_chat_roster',args?:Record<string,never>):PromiseLike<{data:Staff[]|null;error:{message:string}|null}>;rpc(name:'crm_chat_history',args:{p_thread_user_id:string|null;p_before_id:number|null;p_limit:number}):PromiseLike<{data:Message[]|null;error:{message:string}|null}>;rpc(name:'crm_chat_send',args:{p_recipient_id:string|null;p_body:string}):PromiseLike<{data:number|null;error:{message:string}|null}>;rpc(name:'crm_chat_mark_visible',args:{p_message_ids:number[]}):PromiseLike<{data:unknown;error:{message:string}|null}>;rpc(name:'crm_chat_read_status',args:{p_message_ids:number[]}):PromiseLike<{data:ReadStatus[]|null;error:{message:string}|null}>;rpc(name:'crm_chat_avatars',args?:Record<string,never>):PromiseLike<{data:AvatarRow[]|null;error:{message:string}|null}>}
 const chat = supabase as unknown as Rpc
 const PAGE=40, POLL=3000, MAX_BODY=4000
 const dayFormat=new Intl.DateTimeFormat('en-LK',{timeZone:'Asia/Colombo',dateStyle:'medium'})
@@ -23,11 +26,14 @@ const recent=(rows:Message[])=>rows.filter(m=>Date.parse(m.created_at)>=Date.now
 const mergeMessages=(existing:Message[], next:Message[])=>recent([...new Map([...existing,...next].map(m=>[m.id,m])).values()]).sort((a,b)=>a.id-b.id)
 const errorText=(e:unknown)=>e instanceof Error?e.message:typeof e==='object'&&e!==null&&'message' in e?String(e.message):'Unable to load chat. Try again.'
 
-export default function TeamChatView({userId}:{userId:string}){
+export default function TeamChatView({userId,openThread}:{userId:string;openThread?:{thread:string|null;version:number}|null}){
   const [notificationOn,setNotificationOn]=useState(()=>chatNotificationEnabled(userId))
   const [notificationNote,setNotificationNote]=useState('')
   const [notificationBusy,setNotificationBusy]=useState(false)
   const [roster,setRoster]=useState<Staff[]>([])
+  const [avatars,setAvatars]=useState<Record<string,string>>({})
+  const [readStatuses,setReadStatuses]=useState<Record<number,ReadStatus>>({})
+  const readStatusRef=useRef<Record<number,ReadStatus>>({}),refreshReadRef=useRef<(()=>void)|null>(null)
   const [rosterReady,setRosterReady]=useState(false)
   const [unreads,setUnreads]=useState<ChatUnreadRow[]>([])
   const [unreadReady,setUnreadReady]=useState(false)
@@ -49,6 +55,8 @@ export default function TeamChatView({userId}:{userId:string}){
   const loadLatestRef=useRef<(()=>Promise<void>)|null>(null)
   const pageRestore=useRef<{height:number;top:number}|null>(null)
   const unreadCount=(id:Thread)=>Number(unreads.find(row=>row.thread_user_id===id)?.unread_count??0)
+  function avatar(id:string|null|undefined,name:string,small=false){return <span className={'team-chat-avatar'+(id===null?' team-chat-team':'')+(small?' team-chat-message-avatar':'')}>{id===null?<Users size={small?15:20}/>:id&&avatars[id]?<img src={avatars[id]} alt=""/>:initial(name)}</span>}
+  useEffect(()=>{let alive=true;void Promise.resolve(chat.rpc('crm_chat_avatars')).then(({data,error})=>{if(alive&&!error)setAvatars(Object.fromEntries((data??[]).filter(x=>safePhoto(x.avatar_path)).map(x=>[x.user_id,x.avatar_path])))}).catch(()=>{});return()=>{alive=false}},[userId])
   useEffect(()=>{
     const receive=(event:Event)=>{
       const detail=(event as CustomEvent<ChatUnreadDetail>).detail
@@ -71,26 +79,27 @@ export default function TeamChatView({userId}:{userId:string}){
   const pick=(id:Thread)=>{
     if(id===selectedRef.current)return
     generation.current+=1;selectedRef.current=id;requestMore.current=false;setOlderBusy(false)
-    markedVisible.current=new Set();reading.current=false;stickBottom.current=true;pageRestore.current=null
+    markedVisible.current=new Set();reading.current=false;stickBottom.current=true;pageRestore.current=null;readStatusRef.current={};setReadStatuses({})
     const empty={thread:id,rows:[],more:false};historyRef.current=empty;setHistory(empty)
     setThread(id);setMessageError('');setDraft('');setBusy(id!==undefined)
   }
+  useEffect(()=>{if(openThread)pick(openThread.thread)},[openThread?.version])
   const markVisible=useCallback(async()=>{
     const el=listRef.current, id=selectedRef.current
     if(id===undefined||!el||document.hidden||historyRef.current.thread!==id||reading.current)return
     const bounds=el.getBoundingClientRect()
     if(bounds.height===0||bounds.bottom<=0||bounds.top>=window.innerHeight)return
-    let through=0
     const visibleIds:number[]=[]
     for(const msg of el.querySelectorAll<HTMLElement>('[data-incoming-id]')){
       const rect=msg.getBoundingClientRect()
-      if(rect.top<Math.min(bounds.bottom,window.innerHeight)&&rect.bottom>Math.max(bounds.top,0)){const value=Number(msg.dataset.incomingId);if(value>0){visibleIds.push(value);through=Math.max(through,value)}}
+      if(rect.top<Math.min(bounds.bottom,window.innerHeight)&&rect.bottom>Math.max(bounds.top,0)){const value=Number(msg.dataset.incomingId);if(value>0){visibleIds.push(value)}}
     }
-    if(!through||visibleIds.every(value=>markedVisible.current.has(value)))return
+    const pending=visibleIds.filter(value=>!markedVisible.current.has(value)).slice(0,100)
+    if(!pending.length)return
     const gen=generation.current;reading.current=true
     try{
-      const {error}=await chat.rpc('crm_chat_mark_read',{p_thread_user_id:id,p_through_id:through})
-      if(!error&&gen===generation.current){visibleIds.forEach(value=>markedVisible.current.add(value));requestChatUnread(userId)}
+      const {error}=await chat.rpc('crm_chat_mark_visible',{p_message_ids:pending})
+      if(!error&&gen===generation.current){pending.forEach(value=>markedVisible.current.add(value));requestChatUnread(userId)}
     }catch{/* Keep unread; the next visible refresh retries. */}
     finally{if(gen===generation.current)reading.current=false}
   },[userId])
@@ -133,6 +142,40 @@ export default function TeamChatView({userId}:{userId:string}){
     const frame=requestAnimationFrame(()=>void markVisible())
     return()=>cancelAnimationFrame(frame)
   },[history,markVisible])
+  useEffect(()=>{
+    if(thread===undefined)return
+    let alive=true,inFlight=false
+    const gen=generation.current
+    const load=async()=>{
+      if(!alive||inFlight||document.hidden||gen!==generation.current)return
+      // Prefer current/recent visible sent messages. Confirmed direct receipts cannot revert.
+      const rows=historyRef.current.rows.filter(m=>m.sender_id===userId)
+      const el=listRef.current,bounds=el?.getBoundingClientRect()
+      const inView=new Set<number>()
+      if(el&&bounds)for(const msg of el.querySelectorAll<HTMLElement>('[data-own-id]')){
+        const rect=msg.getBoundingClientRect()
+        if(rect.top<Math.min(bounds.bottom,window.innerHeight)&&rect.bottom>Math.max(bounds.top,0))inView.add(Number(msg.dataset.ownId))
+      }
+      const candidates=[...rows.filter(m=>inView.has(m.id)),...rows.slice(-100).reverse()]
+      const ids=[...new Set(candidates.map(m=>m.id))].filter(id=>thread===null||readStatusRef.current[id]?.read_count!==1).slice(0,100)
+      if(!ids.length)return
+      inFlight=true
+      try{
+        const {data,error}=await chat.rpc('crm_chat_read_status',{p_message_ids:ids})
+        if(!alive||gen!==generation.current||error)return
+        const next={...readStatusRef.current}
+        for(const r of data??[])next[r.message_id]=r
+        readStatusRef.current=next;setReadStatuses(next)
+      }catch{/* Sent status remains visible; not confirmed as read. */}
+      finally{inFlight=false}
+    }
+    const wake=()=>{void load()}
+    refreshReadRef.current=wake;wake()
+    const timer=window.setInterval(wake,3000)
+    document.addEventListener('visibilitychange',wake);window.addEventListener('focus',wake)
+    return()=>{alive=false;refreshReadRef.current=null;window.clearInterval(timer);document.removeEventListener('visibilitychange',wake);window.removeEventListener('focus',wake)}
+  },[thread,userId])
+  useEffect(()=>{refreshReadRef.current?.()},[history])
   const older=async()=>{
     if(thread===undefined||requestMore.current||!history.more||!history.rows.length)return
     const gen=generation.current;requestMore.current=true;setOlderBusy(true);setMessageError('')
@@ -168,7 +211,7 @@ export default function TeamChatView({userId}:{userId:string}){
   const formerRows=savedFormer.filter(id=>!roster.some(x=>x.user_id===id)&&!searchText)
   function row(id:string|null,label:string,count:number,sub:string,online=false){
     return <button key={id??'team'} type="button" className={'team-chat-contact'+(thread===id?' selected':'')} onClick={()=>pick(id)} aria-current={thread===id?'true':undefined}>
-      <span className={'team-chat-avatar'+(id===null?' team-chat-team':'')}>{id===null?<Users size={20}/>:initial(label)}</span>
+      {avatar(id,label)}
       <span className="team-chat-contact-name"><strong>{label}</strong><small className={online?'team-chat-online':undefined}>{online&&<i className="team-chat-online-dot"/>}{sub}</small></span>
       {count>0&&<span className="team-chat-count" aria-label={count+' unread'}>{count>99?'99+':count}</span>}
     </button>
@@ -188,7 +231,7 @@ export default function TeamChatView({userId}:{userId:string}){
       </aside>
       {thread===undefined?<div className="team-chat-placeholder"><MessageCircle size={42}/><h2>Start a conversation</h2><p className="muted">Select a staff member or broadcast to the team.</p></div>:
         <div className="team-chat-thread">
-          <header className="team-chat-header"><button type="button" className="icon-btn team-chat-back" onClick={()=>pick(undefined)} aria-label="Back to conversations"><ArrowLeft size={21}/></button><span className="team-chat-avatar">{thread===null?<Users size={20}/>:initial(name)}</span><div><strong>{name}</strong><small>{thread===null?'Visible to all active staff':current?presence(current):'Read-only conversation'}</small></div><button type="button" className="icon-btn team-chat-refresh" title="Refresh messages" aria-label="Refresh messages" onClick={()=>void loadLatestRef.current?.()} disabled={busy}><RefreshCw size={17}/></button></header>
+          <header className="team-chat-header"><button type="button" className="icon-btn team-chat-back" onClick={()=>pick(undefined)} aria-label="Back to conversations"><ArrowLeft size={21}/></button>{avatar(thread,name)}<div><strong>{name}</strong><small>{thread===null?'Visible to all active staff':current?presence(current):'Read-only conversation'}</small></div><button type="button" className="icon-btn team-chat-refresh" title="Refresh messages" aria-label="Refresh messages" onClick={()=>void loadLatestRef.current?.()} disabled={busy}><RefreshCw size={17}/></button></header>
           <div className="team-chat-messages" ref={listRef} role="log" aria-label={'Messages in '+name} aria-live="polite" onScroll={()=>{if(listRef.current){const el=listRef.current;stickBottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<65};void markVisible()}}>
             <p className="team-chat-expiry">History is retained for 7 days</p>
             {history.more&&<button type="button" className="secondary-btn team-chat-older" onClick={()=>void older()} disabled={olderBusy}>{olderBusy?'Loading…':'Load older messages'}</button>}
@@ -196,10 +239,12 @@ export default function TeamChatView({userId}:{userId:string}){
             {!busy&&visibleRows.length===0&&<p className="muted team-chat-empty-list">No messages yet. Start the conversation.</p>}
             {visibleRows.map((m,i)=><div key={m.id} className="team-chat-message-item">
               {(i===0||day(visibleRows[i-1].created_at)!==day(m.created_at))&&<div className="team-chat-day">{day(m.created_at)}</div>}
-              <article className={'team-chat-message'+(m.sender_id===userId?' mine':'')} data-incoming-id={m.sender_id===userId?undefined:m.id}>
+              <div className={'team-chat-message-line'+(m.sender_id===userId?' mine':'')}>
+              {m.sender_id!==userId&&avatar(m.sender_id,m.sender_name,true)}
+              <article className={'team-chat-message'+(m.sender_id===userId?' mine':'')} data-incoming-id={m.sender_id===userId?undefined:m.id} data-own-id={m.sender_id===userId?m.id:undefined}>
                 {m.sender_id!==userId&&<strong>{m.sender_name}</strong>}
-                <p>{m.body}</p><small><time dateTime={m.created_at}>{time(m.created_at)}</time></small>
-              </article>
+                <p>{m.body}</p><small className="team-chat-message-meta"><time dateTime={m.created_at}>{time(m.created_at)}</time>{m.sender_id===userId&&(()=>{const r=readStatuses[m.id],read=Boolean(r&&r.recipient_count>0&&r.read_count>=r.recipient_count);const title=m.recipient_id===null?(r?`Read by ${r.read_count} of ${r.recipient_count} current active recipients`:'Sent · read status checking'):(read?'Read by recipient':r?'Sent · not marked read':'Sent · read status checking');return <span className={'team-chat-read-tick'+(read?' read':'')} title={title} aria-label={title}>{m.recipient_id===null&&r&&<span>{r.read_count}/{r.recipient_count}</span>}{read?<CheckCheck size={15} aria-hidden="true"/>:<Check size={15} aria-hidden="true"/>}</span>})()}</small>
+              </article>{m.sender_id===userId&&avatar(m.sender_id,m.sender_name,true)}</div>
             </div>)}
           </div>
           {messageError&&<p role="alert" className="team-chat-error error-text">{messageError}</p>}
