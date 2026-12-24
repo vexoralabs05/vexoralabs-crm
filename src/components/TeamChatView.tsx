@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowLeft, MessageCircle, RefreshCw, Search, Send, Users } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { requestChatUnread, CHAT_UNREAD_EVENT, CHAT_ROSTER_EVENT } from './TeamChatNotifier'
-import type { ChatUnreadDetail, ChatUnreadRow, ChatRosterDetail, ChatStaff } from './TeamChatNotifier'
+import { requestChatUnread, CHAT_UNREAD_EVENT, CHAT_ROSTER_EVENT, CHAT_CONNECTION_EVENT, CHAT_MESSAGE_EVENT, chatNotificationEnabled, toggleChatNotifications } from './TeamChatNotifier'
+import type { ChatUnreadDetail, ChatUnreadRow, ChatRosterDetail, ChatStaff, ChatConnectionDetail, ChatMessageDetail } from './TeamChatNotifier'
 import './team-chat.css'
 
 type Staff = ChatStaff
@@ -12,7 +12,7 @@ type Thread = string|null|undefined
 // Narrow RPC bridge keeps the call contracts explicit while generated database types are updated.
 type Rpc = {rpc(name:'crm_chat_roster',args?:Record<string,never>):PromiseLike<{data:Staff[]|null;error:{message:string}|null}>;rpc(name:'crm_chat_history',args:{p_thread_user_id:string|null;p_before_id:number|null;p_limit:number}):PromiseLike<{data:Message[]|null;error:{message:string}|null}>;rpc(name:'crm_chat_send',args:{p_recipient_id:string|null;p_body:string}):PromiseLike<{data:number|null;error:{message:string}|null}>;rpc(name:'crm_chat_mark_read',args:{p_thread_user_id:string|null;p_through_id:number}):PromiseLike<{data:unknown;error:{message:string}|null}>}
 const chat = supabase as unknown as Rpc
-const PAGE=40, POLL=15000, MAX_BODY=4000
+const PAGE=40, POLL=3000, MAX_BODY=4000
 const dayFormat=new Intl.DateTimeFormat('en-LK',{timeZone:'Asia/Colombo',dateStyle:'medium'})
 const timeFormat=new Intl.DateTimeFormat('en-LK',{timeZone:'Asia/Colombo',hour:'numeric',minute:'2-digit'})
 const day=(s:string)=>dayFormat.format(new Date(s))
@@ -24,6 +24,9 @@ const mergeMessages=(existing:Message[], next:Message[])=>recent([...new Map([..
 const errorText=(e:unknown)=>e instanceof Error?e.message:typeof e==='object'&&e!==null&&'message' in e?String(e.message):'Unable to load chat. Try again.'
 
 export default function TeamChatView({userId}:{userId:string}){
+  const [notificationOn,setNotificationOn]=useState(()=>chatNotificationEnabled(userId))
+  const [notificationNote,setNotificationNote]=useState('')
+  const [notificationBusy,setNotificationBusy]=useState(false)
   const [roster,setRoster]=useState<Staff[]>([])
   const [rosterReady,setRosterReady]=useState(false)
   const [unreads,setUnreads]=useState<ChatUnreadRow[]>([])
@@ -93,12 +96,12 @@ export default function TeamChatView({userId}:{userId:string}){
   },[userId])
   useEffect(()=>{
     if(thread===undefined)return
-    let alive=true,inFlight=false,queued=false
+    let alive=true,inFlight=false,queued=false,connected=false,lastChecked=0
     const gen=generation.current
     const load=async()=>{
       if(!alive||document.hidden||requestMore.current)return
       if(inFlight){queued=true;return}
-      inFlight=true
+      inFlight=true;lastChecked=Date.now()
       try{
         const {data,error}=await chat.rpc('crm_chat_history',{p_thread_user_id:thread,p_before_id:null,p_limit:PAGE})
         if(error)throw error
@@ -113,10 +116,14 @@ export default function TeamChatView({userId}:{userId:string}){
     loadLatestRef.current=load
     const wake=()=>{if(!document.hidden){void load();void markVisible()}}
     wake()
-    const timer=window.setInterval(wake,POLL)
+    const connection=(e:Event)=>{const detail=(e as CustomEvent<ChatConnectionDetail>).detail;if(detail?.userId!==userId)return;connected=detail.connected;if(!connected)wake()}
+    const message=(e:Event)=>{const detail=(e as CustomEvent<ChatMessageDetail>).detail;if(detail?.userId===userId&&detail.threadUserId===thread)wake()}
+    window.addEventListener(CHAT_CONNECTION_EVENT,connection);window.addEventListener(CHAT_MESSAGE_EVENT,message)
+    requestChatUnread(userId)
+    const timer=window.setInterval(()=>{if(!document.hidden&&(!connected||Date.now()-lastChecked>=30000))wake()},POLL)
     window.addEventListener('focus',wake);document.addEventListener('visibilitychange',wake)
-    return()=>{alive=false;loadLatestRef.current=null;window.clearInterval(timer);window.removeEventListener('focus',wake);document.removeEventListener('visibilitychange',wake)}
-  },[thread,markVisible])
+    return()=>{alive=false;loadLatestRef.current=null;window.clearInterval(timer);window.removeEventListener('focus',wake);window.removeEventListener(CHAT_CONNECTION_EVENT,connection);window.removeEventListener(CHAT_MESSAGE_EVENT,message);document.removeEventListener('visibilitychange',wake)}
+  },[thread,markVisible,userId])
   useEffect(()=>{
     const el=listRef.current
     if(!el)return
@@ -167,7 +174,7 @@ export default function TeamChatView({userId}:{userId:string}){
     </button>
   }
   return <section className="content-section team-chat">
-    <div className="page-heading"><div><p className="eyebrow">PRIVATE WORKSPACE</p><h1>Team chat</h1><p className="muted">Direct messages and team broadcasts. Only active staff have access; messages expire after 7 days.</p></div></div>
+    <div className="page-heading"><div><p className="eyebrow">PRIVATE WORKSPACE</p><h1>Team chat</h1><p className="muted">Direct messages and team broadcasts. Only active staff have access; messages expire after 7 days.</p></div><div className="team-chat-notification-setting"><button type="button" className="secondary-btn" disabled={notificationBusy} aria-pressed={notificationOn} onClick={async()=>{setNotificationBusy(true);try{setNotificationNote(await toggleChatNotifications(userId));setNotificationOn(chatNotificationEnabled(userId))}finally{setNotificationBusy(false)}}}>{notificationOn?'Turn off desktop alerts':'Enable desktop alerts & sound'}</button><small className="muted">Browser and system notification sound settings apply.</small>{notificationNote&&<small role="status">{notificationNote}</small>}</div></div>
     <div className={'team-chat-layout panel'+(thread!==undefined?' thread-selected':'')}>
       <aside className="team-chat-roster" aria-label="Conversations">
         <div className="team-chat-search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search staff by name" aria-label="Search staff by name"/></div>
