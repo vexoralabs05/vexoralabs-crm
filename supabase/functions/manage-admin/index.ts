@@ -8,7 +8,6 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const CEO_EMAILS = new Set(["shenolperera5@gmail.com", "thenulvidusitha10@gmail.com"]);
 const MODULES = [
   "dashboard", "sales_orders", "customers", "canva_customers", "products",
   "vpn_subscriptions", "finance", "expenses", "analytics", "activity_logs",
@@ -69,7 +68,12 @@ Deno.serve(async (req: Request) => {
       .from("profiles").select("id,role,is_active").eq("id", actor.id).maybeSingle();
     if (profileError || !actorProfile?.is_active) return json({ error: "Workspace access is disabled" }, 403);
 
-    const isCEO = actorProfile.role === "CEO" && CEO_EMAILS.has(actor.email.toLowerCase());
+    const userClient=createClient(supabaseUrl,Deno.env.get("SUPABASE_ANON_KEY")!,{
+      global:{headers:{Authorization:"Bearer "+token}},auth:{autoRefreshToken:false,persistSession:false}
+    });
+    const ownerCheck=actorProfile.role==="CEO"?await userClient.rpc("current_user_is_super_admin"):null;
+    if(ownerCheck?.error)return json({error:"Supervisor authorization could not be verified"},403);
+    const isCEO=actorProfile.role==="CEO"&&ownerCheck?.data===true;
     if (!isCEO && actorProfile.role !== "ADMIN") return json({ error: "Not authorized" }, 403);
 
     const body = await req.json().catch(() => ({}));
@@ -85,9 +89,7 @@ Deno.serve(async (req: Request) => {
 
     // All employee and salary actions below are reached only by a verified, active CEO.
     const currentMonth=businessToday().slice(0,7);
-    const userClient=createClient(supabaseUrl,Deno.env.get("SUPABASE_ANON_KEY")!,{
-      global:{headers:{Authorization:"Bearer "+token}},auth:{autoRefreshToken:false,persistSession:false}
-    });
+
     async function getSalary(userId:string){
       const {data,error}=await admin.from("business_settings").select("setting_value,updated_at").eq("setting_key",SALARY_PREFIX+userId).maybeSingle();
       if(error)throw error;return {plan:readPlan(data?.setting_value),updated:data?.updated_at??null};
@@ -136,6 +138,12 @@ Deno.serve(async (req: Request) => {
       }
       return {created};
     }
+    if(action==="list_super_admins"){
+      const {data:owners,error}=await admin.from("profiles").select("id,display_name,role,is_active").eq("role","CEO").eq("is_active",true).order("display_name");
+      if(error)throw error;
+      const roster=await Promise.all((owners??[]).map(async p=>{const {data,error}=await admin.auth.admin.getUserById(p.id);if(error)throw error;return {id:p.id,name:p.display_name,email:data.user?.email??"",role:p.role};}));
+      return json({owners:roster});
+    }
     if(action==="sync_payroll"){return json({success:true,...await syncPayroll()});}
     if(action==="set_salary"){
       const userId=String(body.user_id??"");
@@ -146,7 +154,7 @@ Deno.serve(async (req: Request) => {
     if(action==="update_employee"){
       const userId=String(body.user_id??"");
       const displayName=String(body.display_name??"").trim(),email=String(body.email??"").trim().toLowerCase();
-      if(!displayName||displayName.length>100||!/^\S+@\S+\.\S+$/.test(email)||CEO_EMAILS.has(email))return json({error:"Enter a valid employee name and non-CEO email."},400);
+      if(!displayName||displayName.length>100||!/^\S+@\S+\.\S+$/.test(email))return json({error:"Enter a valid employee name and non-CEO email."},400);
       const {data:target,error}=await admin.from("profiles").select("id,role,display_name").eq("id",userId).maybeSingle();
       if(error||target?.role!=="ADMIN")return json({error:"Employee account not found."},404);
       const authUser=await admin.auth.admin.getUserById(userId);if(authUser.error||!authUser.data.user)throw authUser.error??new Error("Employee account not found.");
@@ -199,7 +207,6 @@ Deno.serve(async (req: Request) => {
       const monthlySalary=salaryAmount(body.monthly_salary),monthlyFee=salaryFee(body.salary_fee??25);
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Enter a valid email address" }, 400);
       if (!displayName || displayName.length > 100) return json({ error: "Enter a name (maximum 100 characters)" }, 400);
-      if (CEO_EMAILS.has(email)) return json({ error: "This email is reserved for a protected CEO account" }, 409);
       if (password.length < 12 || !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/[0-9]/.test(password) || !/[^A-Za-z0-9]/.test(password)) {
         return json({ error: "Password must be at least 12 characters and include uppercase, lowercase, number and symbol" }, 400);
       }

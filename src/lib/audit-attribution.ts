@@ -3,12 +3,9 @@ import { supabase } from './supabase'
 export type AuditLog = { id:string; actor_id:string|null; action:string; module:string; record_id:string|null; created_at:string }
 export type AuditProfile = { id:string; display_name:string; role:string; is_active:boolean }
 type CustomerSource = { id:string; created_by:string|null; created_at:string; updated_at:string }
-const ceoEmails = new Set(['shenolperera5@gmail.com','thenulvidusitha10@gmail.com'])
 export async function requireAuditCEO() {
-  const {data:{user},error}=await supabase.auth.getUser()
-  if(error||!user||!ceoEmails.has((user.email||'').toLowerCase())) throw new Error('Employee audit history is restricted to the CEO.')
-  const {data:profile,error:profileError}=await supabase.from('profiles').select('role,is_active').eq('id',user.id).maybeSingle()
-  if(profileError||profile?.role!=='CEO'||!profile.is_active) throw new Error('Employee audit history is restricted to the CEO.')
+ const {data,error}=await supabase.rpc('current_user_is_super_admin')
+ if(error||data!==true)throw new Error('Employee audit history is restricted to the Super Admin.')
 }
 export async function auditProfiles():Promise<AuditProfile[]> {
   const {data,error}=await supabase.from('profiles').select('id,display_name,role,is_active').order('display_name')

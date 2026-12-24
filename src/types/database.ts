@@ -732,6 +732,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      current_user_is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       create_expense_with_product: {
         Args: { p_expense_number: string; p_category: string; p_division: string; p_description: string; p_amount: number; p_expense_date: string; p_vendor: string; p_is_paid: boolean; p_transfer_fee: number; p_product_id: string | null }
         Returns: string
