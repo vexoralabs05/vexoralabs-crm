@@ -6,8 +6,9 @@ import { supabase } from '../lib/supabase'
 import { expenseCategoryBreakdown, hasProfitRecords, inferredOpening, monthEnd, parseBaseline, periodSummary, previousMonth, profitGrowth, projectedFunds } from '../lib/overview-finance'
 import type { Baseline, ExpenseTotal, FinanceEvent, OrderTotal, RefundTotal } from '../lib/overview-finance'
 import '../overview.css'
+import {useBusinessPeriod,BusinessPeriodPicker} from './BusinessPeriod'
 import VpnSalesBreakdown from './VpnSalesBreakdown'
-import { addDays, emptyProductSales, loadProductSales, productSalesSummary } from './analyticsMetrics'
+import { emptyProductSales, loadProductSales, productSalesSummary } from './analyticsMetrics'
 import type { ProductSalesData } from './analyticsMetrics'
 type Page<T>={data:T[]|null;error:{message:string}|null}
 async function allRows<T>(read:(from:number,to:number)=>PromiseLike<Page<T>>):Promise<T[]>{
@@ -26,7 +27,7 @@ const dataKey='finance_baseline_v1'
 type Data={orders:OrderTotal[];expenses:ExpenseTotal[];refunds:RefundTotal[];events:FinanceEvent[]}
 const empty:Data={orders:[],expenses:[],refunds:[],events:[]}
 export default function OwnerOverview({today,name,customers,subscriptions,onNewSale,onNewExpense,onAnalytics,onFinance,refreshRevision=0}:{refreshRevision?:number;today:string;name:string;customers:number|null;subscriptions:number|null;onNewSale:()=>void;onNewExpense:()=>void;onAnalytics:()=>void;onFinance:()=>void}){
- const [month,setMonth]=useState(today.slice(0,7))
+ const report=useBusinessPeriod(),month=report.month
  const [reportsOpen,setReportsOpen]=useState(false)
  const [trendOpen,setTrendOpen]=useState(false)
  const [chartRange,setChartRange]=useState<'week'|'month'>('week')
@@ -43,7 +44,7 @@ export default function OwnerOverview({today,name,customers,subscriptions,onNewS
  const [loadedKey,setLoadedKey]=useState(''),[loadedProductDate,setLoadedProductDate]=useState('')
  const requestVersion=useRef(0),productVersion=useRef(0)
  const ready=loadedReady&&loadedKey===month+'|'+today+'|'+refreshRevision
- const productReady=productLoaded&&loadedProductDate===today+'|'+refreshRevision
+ const productReady=productLoaded&&loadedProductDate===month+'|'+today+'|'+refreshRevision
  const [error,setError]=useState('')
  const [notice,setNotice]=useState('')
  const load=useCallback(async()=>{
@@ -52,7 +53,7 @@ export default function OwnerOverview({today,name,customers,subscriptions,onNewS
    const setting=await supabase.from('business_settings').select('setting_value').eq('setting_key',dataKey).maybeSingle()
    if(setting.error)throw new Error(setting.error.message)
    const b=parseBaseline(setting.data?.setting_value,today)
-   const previous=previousMonth(month)+'-01'
+   const previous=[previousMonth(month)+'-01',previousMonth(today.slice(0,7))+'-01'].sort()[0]
    const from=b.opening_date<previous?b.opening_date:previous
    const [orders,expenses,refunds,events]=await Promise.all([
     allRows<OrderTotal>((a,z)=>supabase.from('orders').select('order_date,total_amount,status').gte('order_date',from).lte('order_date',today).order('order_date').order('id').range(a,z)),
@@ -66,8 +67,8 @@ export default function OwnerOverview({today,name,customers,subscriptions,onNewS
   finally{if(request===requestVersion.current)setLoading(false)}
  },[month,today,refreshRevision])
  useEffect(()=>{void load();return()=>{requestVersion.current++}},[load])
- const productPeriod=useMemo(()=>({start:today.slice(0,7)+'-01',end:addDays(today,1)}),[today])
- const loadProducts=useCallback(async()=>{const request=++productVersion.current;setProductReady(false);setProductError('');try{const result=await loadProductSales(productPeriod);if(request===productVersion.current){setProductData(result);setLoadedProductDate(today+'|'+refreshRevision);setProductReady(true)}}catch(err){if(request===productVersion.current)setProductError(err instanceof Error?err.message:'Could not load product sales')}},[productPeriod,today,refreshRevision])
+ const productPeriod=useMemo(()=>({start:report.start,end:report.endExclusive}),[report.start,report.endExclusive])
+ const loadProducts=useCallback(async()=>{const request=++productVersion.current;setProductReady(false);setProductError('');try{const result=await loadProductSales(productPeriod);if(request===productVersion.current){setProductData(result);setLoadedProductDate(month+'|'+today+'|'+refreshRevision);setProductReady(true)}}catch(err){if(request===productVersion.current)setProductError(err instanceof Error?err.message:'Could not load product sales')}},[productPeriod,month,today,refreshRevision])
  useEffect(()=>{void loadProducts();return()=>{productVersion.current++}},[loadProducts])
  const save=async(e:FormEvent)=>{
   e.preventDefault();if(saving)return
@@ -95,7 +96,7 @@ export default function OwnerOverview({today,name,customers,subscriptions,onNewS
   }catch(err){setError(err instanceof Error?err.message:'Could not calculate opening balance.')}
   finally{setSaving(false)}
  }
- const current=useMemo(()=>periodSummary(data.orders,data.expenses,data.refunds,data.events,month+'-01',monthEnd(month)),[data,month])
+ const current=useMemo(()=>periodSummary(data.orders,data.expenses,data.refunds,data.events,report.start,report.through),[data,report.start,report.through])
  const prevMonth=previousMonth(month)
  const previous=useMemo(()=>periodSummary(data.orders,data.expenses,data.refunds,data.events,prevMonth+'-01',monthEnd(prevMonth)),[data,prevMonth])
 
@@ -114,8 +115,9 @@ export default function OwnerOverview({today,name,customers,subscriptions,onNewS
  const manualPrior=baseline.previous_profit_month===prevActualMonth?baseline.previous_profit_amount??null:null
  const priorProfit=priorHasRecords?prevActualStats.profit:manualPrior
  const comparableProfit=priorHasComparable?priorComparable.profit:(today===monthEnd(actualMonth)?priorProfit:null)
- const growth=profitGrowth(actualStats.profit,comparableProfit)
- const categories=useMemo(()=>expenseCategoryBreakdown(data.expenses,actualMonth+'-01',today),[data,actualMonth,today])
+ const historicalBaseline=hasProfitRecords(data.orders,data.expenses,data.refunds,prevMonth+'-01',monthEnd(prevMonth))
+ const growth=month===actualMonth?profitGrowth(actualStats.profit,comparableProfit):profitGrowth(current.profit,historicalBaseline?previous.profit:null)
+ const categories=useMemo(()=>expenseCategoryBreakdown(data.expenses,report.start,report.through),[data,report.start,report.through])
  const expected=ready?projectedFunds(baseline,data.events,today):null
  const expectedAtBank=ready?projectedFunds(baseline,data.events,baseline.bank_as_of):null
  const historicProfit=baseline.prior_result===null||baseline.opening_amount===null?null:baseline.prior_result+periodSummary(data.orders,data.expenses,data.refunds,data.events,baseline.opening_date,today).profit
@@ -132,17 +134,17 @@ export default function OwnerOverview({today,name,customers,subscriptions,onNewS
  return <section className="content-section pro-overview">
   <div className="pro-welcome panel"><div><p className="eyebrow">VEXORA · BUSINESS OVERVIEW</p><h1>Welcome back, {name.split(' ')[0]}.</h1><p className="muted">Sales, costs, cash and renewals in one place.</p></div><div className="pro-action-row"><button className="primary-btn" onClick={onNewSale}><Plus size={17}/> New sale</button><button className="secondary-btn" onClick={onNewExpense}><CreditCard size={16}/> Add expense</button><button className="secondary-btn" disabled={loading} onClick={()=>{void load();void loadProducts()}}><Activity size={16}/> {loading?'Refreshing…':'Refresh'}</button></div></div>
   {error&&<p role="alert" className="error-text">{error}</p>}{notice&&<p role="status" className="success-text">{notice}</p>}
-  <div className="pro-current-scope"><div><h2>Current month · at a glance</h2><p className="muted">{monthLabel(actualMonth)} · through {formattedToday} · LKR · Colombo</p></div></div>
-  <div className="pro-profit-strip pro-current-metrics" role="region" aria-label="Current month performance">
+  <div className="panel month-toolbar"><BusinessPeriodPicker/></div><div className="pro-current-scope"><div><h2>{report.followsCurrent?'Current month':'Selected month'} · at a glance</h2><p className="muted">{monthLabel(month)} · through {report.through} · LKR · Colombo</p></div></div>
+  <div className="pro-profit-strip pro-current-metrics" role="region" aria-label="Selected month performance">
     <div className="pro-profit-card pro-profit-current">
-     <span><ChartNoAxesCombined size={16}/> Current month profit</span>
-     <strong className={actualStats.profit<0?'pro-loss':''}>{shown(actualStats.profit)}</strong>
+     <span><ChartNoAxesCombined size={16}/> Reporting month profit</span>
+     <strong className={current.profit<0?'pro-loss':''}>{shown(current.profit)}</strong>
      <small>Net recorded result</small>
-     <div className="pro-growth-indicator"><span className="pro-growth-label">Profit growth</span>{ready&&growth!==null?<b className={growth.difference>=0?'pro-positive':'pro-loss'}>{growth.percent!==null?(growth.percent>=0?'+':'')+growth.percent.toFixed(1)+'%':(growth.difference>=0?'+':'')+money(growth.difference)}</b>:<b>Not available</b>}<small>vs previous month to the same day</small></div>
+     <div className="pro-growth-indicator"><span className="pro-growth-label">Profit growth</span>{ready&&growth!==null?<b className={growth.difference>=0?'pro-positive':'pro-loss'}>{growth.percent!==null?(growth.percent>=0?'+':'')+growth.percent.toFixed(1)+'%':(growth.difference>=0?'+':'')+money(growth.difference)}</b>:<b>Not available</b>}<small>{month===actualMonth?'vs previous month to the same day':'vs previous full month'}</small></div>
     </div>
-    <div className="pro-profit-card"><span><ShoppingBag size={16}/> Booked sales</span><strong>{shown(actualStats.booked)}</strong><small>{ready?actualStats.count+' recorded orders':'—'}</small></div>
-    <div className="pro-profit-card"><span><Banknote size={16}/> Cash received</span><strong>{shown(actualStats.cashIn)}</strong><small>Actual recorded payments</small></div>
-    <div className="pro-profit-card pro-profit-cost"><span><Wallet size={16}/> Expenses incl. fees</span><strong>{shown(actualStats.accrued)}</strong><small>{monthLabel(actualMonth)} · {shown(actualStats.accruedFees)} transfer fees included</small></div>
+    <div className="pro-profit-card"><span><ShoppingBag size={16}/> Booked sales</span><strong>{shown(current.booked)}</strong><small>{ready?current.count+' recorded orders':'—'}</small></div>
+    <div className="pro-profit-card"><span><Banknote size={16}/> Cash received</span><strong>{shown(current.cashIn)}</strong><small>Actual recorded payments</small></div>
+    <div className="pro-profit-card pro-profit-cost"><span><Wallet size={16}/> Expenses incl. fees</span><strong>{shown(current.accrued)}</strong><small>{monthLabel(month)} · {shown(current.accruedFees)} transfer fees included</small></div>
   </div>
   <div className="pro-date-summary panel"><div className="pro-date-label"><CalendarDays size={19}/><div><small>Today's business date</small><b>{formattedToday}</b><small>Asia/Colombo</small></div></div><div><small>Today's booked revenue</small><strong>{shown(dailyStats.booked)}</strong><small>{ready?dailyStats.count+' recorded sales':'Loading'}</small></div><div><small>Today's cash received</small><strong>{shown(dailyStats.cashIn)}</strong><small>Actual recorded payments</small></div></div>
   <details className="pro-overview-details pro-detail-group"><summary><span><b>Business funds &amp; balances</b><small>Estimated combined funds: {ready?money(expected):'—'} · opening balance and manual snapshot</small></span><ChevronDown size={18} aria-hidden="true"/></summary><div className="pro-bank panel">
@@ -170,7 +172,7 @@ export default function OwnerOverview({today,name,customers,subscriptions,onNewS
    <p className="muted pro-note">This is a manual reconciliation of all recorded cash movements, not a live bank connection. Cash in hand, transfers and withdrawals not entered in CRM may cause differences.</p>
   </div></details>
 
-  <details className="pro-overview-details pro-detail-group" onToggle={e=>setReportsOpen(e.currentTarget.open)}><summary><span><b>Monthly reports &amp; financial details</b><small>Choose another month, compare sales and review cash movements</small></span><ChevronDown size={18} aria-hidden="true"/></summary><div className="pro-detail-content"><div className="analytics-filter panel month-toolbar"><label><CalendarDays size={16}/> Reporting month <input type="month" value={month} max={today.slice(0,7)} onChange={e=>{if(e.target.value)setMonth(e.target.value)}}/></label><span className="muted">{monthLabel(month)} · Colombo · LKR</span></div>
+  <details className="pro-overview-details pro-detail-group" onToggle={e=>setReportsOpen(e.currentTarget.open)}><summary><span><b>Monthly reports &amp; financial details</b><small>Choose another month, compare sales and review cash movements</small></span><ChevronDown size={18} aria-hidden="true"/></summary><div className="pro-detail-content"><div className="analytics-filter panel month-toolbar"><span className="muted">{monthLabel(month)} · selected reporting month · Colombo · LKR</span></div>
   <div className="pro-section-heading"><div><h2>{monthLabel(month)} · performance</h2><p className="muted">Recorded business result, separate from available funds</p></div><button className="secondary-btn" onClick={onAnalytics}><ChartNoAxesCombined size={16}/> Product & sales analytics</button></div>
   <div className="metrics-grid">
    {[{label:'Booked sales',val:shown(current.booked),sub:ready?current.count+' orders · '+change(current.booked,month===actualMonth?priorComparable.booked:previous.booked,hasProfitRecords(data.orders,data.expenses,data.refunds,prevMonth+'-01',month===actualMonth?priorComparableEnd:monthEnd(prevMonth)),month===actualMonth):'Loading',icon:ShoppingBag,tone:'red'},
@@ -189,7 +191,7 @@ export default function OwnerOverview({today,name,customers,subscriptions,onNewS
    <div className="panel quick-panel"><div className="panel-heading"><div><h2>Previous month</h2><p className="muted">{monthLabel(prevMonth)}</p></div><span className="pill">COMPARE</span></div><div className="pulse-row"><ShoppingBag size={17}/><div><b>{shown(previous.booked)}</b><small>Booked sales</small></div></div><div className="pulse-row"><Wallet size={17}/><div><b>{shown(previous.accrued)}</b><small>Accrued expenses</small></div></div><div className="pulse-row"><Activity size={17}/><div><b>{shown(previous.profit)}</b><small>Recorded net result</small></div></div><div className="pulse-row"><Users size={17}/><div><b>{customers??'—'} customers</b><small>Total customer records</small></div></div><div className="pulse-row"><Wifi size={17}/><div><b>{subscriptions??'—'} active</b><small>VPN subscription records</small></div></div><button className="secondary-btn" onClick={onFinance}>Open finance <ArrowUpRight size={14}/></button></div></div></details>
   </div></details>
   <details className="pro-overview-details pro-detail-group"><summary><span><b>Product and VPN performance</b><small>Product sales, costs and detailed VPN breakdown</small></span><ChevronDown size={18} aria-hidden="true"/></summary><div className="panel pro-product-performance">
-   <div className="panel-heading"><div><h2>Product sales this month</h2><p className="muted">{monthLabel(actualMonth)} · product revenue after discounts and received payments</p></div><button className="secondary-btn" onClick={onAnalytics}>Product analytics <ArrowUpRight size={14}/></button></div>
+   <div className="panel-heading"><div><h2>Product sales in reporting month</h2><p className="muted">{monthLabel(month)} · product revenue after discounts and received payments</p></div><button className="secondary-btn" onClick={onAnalytics}>Product analytics <ArrowUpRight size={14}/></button></div>
    <div className="pro-product-leader"><span>Top-selling product</span><b>{productReady?(productReport.leaderBySales?overviewProductName(productReport.leaderBySales.name):'No recorded sales'):'—'}</b><strong>{productReady&&productReport.leaderBySales?money(productReport.leaderBySales.booked):'—'}</strong></div>
    {productError?<p className="error-text" role="alert">{productError}</p>:!productReady?<p className="muted">Loading product sales…</p>:<div className="pro-product-grid">{productRows.map((row,i)=><article className="pro-product-card" key={row.key}><div><b>{overviewProductName(row.name)}</b><span className="pill">{i===0&&row.booked>0?'TOP SALES':row.division}</span></div><strong>{money(row.booked)}</strong><small>Booked sales · {row.units} units</small><div className="pro-product-cash"><span>Cash received <b>{money(row.received)}</b></span><span>After refunds <b>{money(row.netCash)}</b></span><span>Direct expenses incl. fees <b>{money(row.directExpenses)}</b></span><span>Product result* <b>{money(row.provisionalProfit)}</b></span></div></article>)}</div>}
    {productReady&&<p className="muted pro-note">Shared / unassigned expenses: {money(productReport.sharedExpenseTotal)} incl. fees. {productReport.totalDirectExpenses===0?'No expenses assigned directly to products. ':''} *Product result excludes shared costs and unallocated refunds; unlinked expenses are not deducted from individual products.</p>}
@@ -197,9 +199,9 @@ export default function OwnerOverview({today,name,customers,subscriptions,onNewS
   </div>
   <VpnSalesBreakdown data={productData} period={productPeriod} ready={productReady} error={productError}/></details>
   <details className="pro-overview-details pro-detail-group"><summary><span><b>Expense analysis</b><small>Base expenses, transfer fees and categories</small></span><ChevronDown size={18} aria-hidden="true"/></summary><div className="panel pro-expense-analysis">
-   <div className="panel-heading"><div><h2>Current month expense analysis</h2><p className="muted">{monthLabel(actualMonth)} · recorded costs including transfer fees</p></div><span className="pill">{ready?categories.length+' CATEGORIES':'LOADING'}</span></div>
-   <div className="pro-cost-totals"><div><small>Base expenses</small><b>{shown(actualStats.accruedBase)}</b></div><div><small>Transfer fees</small><b>{shown(actualStats.accruedFees)}</b></div><div><small>Total cost</small><b>{shown(actualStats.accrued)}</b></div></div>
-   <details className="pro-overview-details"><summary><span><b>Expense category breakdown</b><small>{ready?categories.length+' categories':'Loading'}</small></span><ChevronDown size={18} aria-hidden="true"/></summary><div className="pro-category-list">{ready&&categories.length?categories.map(row=><div className="pro-category-row" key={row.category}><span>{row.category}</span><div className="pro-category-track"><div style={{width:actualStats.accrued>0?(row.amount/actualStats.accrued*100)+'%':'0%'}}/></div><b>{money(row.amount)}</b><small>{actualStats.accrued>0?(row.amount/actualStats.accrued*100).toFixed(1)+'%':'0%'}</small></div>):<p className="muted">{ready?'No expenses recorded for this month.':'Loading expenses…'}</p>}</div></details>
+   <div className="panel-heading"><div><h2>Reporting month expense analysis</h2><p className="muted">{monthLabel(month)} · recorded costs including transfer fees</p></div><span className="pill">{ready?categories.length+' CATEGORIES':'LOADING'}</span></div>
+   <div className="pro-cost-totals"><div><small>Base expenses</small><b>{shown(current.accruedBase)}</b></div><div><small>Transfer fees</small><b>{shown(current.accruedFees)}</b></div><div><small>Total cost</small><b>{shown(current.accrued)}</b></div></div>
+   <details className="pro-overview-details"><summary><span><b>Expense category breakdown</b><small>{ready?categories.length+' categories':'Loading'}</small></span><ChevronDown size={18} aria-hidden="true"/></summary><div className="pro-category-list">{ready&&categories.length?categories.map(row=><div className="pro-category-row" key={row.category}><span>{row.category}</span><div className="pro-category-track"><div style={{width:current.accrued>0?(row.amount/current.accrued*100)+'%':'0%'}}/></div><b>{money(row.amount)}</b><small>{current.accrued>0?(row.amount/current.accrued*100).toFixed(1)+'%':'0%'}</small></div>):<p className="muted">{ready?'No expenses recorded for this month.':'Loading expenses…'}</p>}</div></details>
   </div></details>
   <div className="bottom-note"><ShieldCheck size={17}/><span>Recorded net result includes the selected transfer fee (default LKR 25) per non-void expense and completed refunds. It excludes unrecorded costs and separate inventory accounting. Earlier bank balances are never treated as profit.</span></div>
  </section>
