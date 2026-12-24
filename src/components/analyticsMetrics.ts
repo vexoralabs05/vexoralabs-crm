@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase'
 export const TZ = 'Asia/Colombo'
+export const EXPENSE_TRANSFER_FEE = 25 // Reporting-only fee; stored expense/journal values are unchanged.
 export const money = (n:number) => new Intl.NumberFormat('en-LK',{style:'currency',currency:'LKR',maximumFractionDigits:2}).format(n)
 export const dayInColombo = (date:Date) => {
   const parts = new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date)
@@ -42,7 +43,7 @@ export async function loadAnalytics(period:Period, includeSubscriptions=true):Pr
     paged<Payment>((a,b)=>supabase.from('payments').select('id,amount,payment_date,status').gte('payment_date',start).lt('payment_date',end).order('id').range(a,b)),
     paged<Refund>((a,b)=>supabase.from('refunds').select('id,amount,refund_date,status').gte('refund_date',start).lt('refund_date',end).order('id').range(a,b)),
     paged<Expense>((a,b)=>supabase.from('expenses').select('id,amount,expense_date,payment_status,division,category').gte('expense_date',start).lt('expense_date',end).order('id').range(a,b)),
-    paged<CostPayment>((a,b)=>supabase.from('financial_transactions').select('id,amount,occurred_on').eq('event_type','EXPENSE_PAID').gte('occurred_on',start).lt('occurred_on',end).order('id').range(a,b)),
+    paged<CostPayment>((a,b)=>supabase.from('financial_transactions').select('id,amount,occurred_on').eq('event_type','EXPENSE_PAID').eq('source_table','expenses').like('event_key','EXPENSE_PAID:%').gte('occurred_on',start).lt('occurred_on',end).order('id').range(a,b)),
     paged<Customer>((a,b)=>supabase.from('customers').select('id,created_at').lt('created_at',localMidnightUtc(end)).order('id').range(a,b)),
     includeSubscriptions?paged<Subscription>((a,b)=>supabase.from('subscriptions').select('id,status,expiry_date').order('id').range(a,b)):Promise.resolve([])
   ])
@@ -63,15 +64,20 @@ export function summarize(data:AnalyticsData,period:Period) {
   const sales=total(orders,o=>o.total_amount)
   const cash=total(data.payments.filter(p=>within(p.payment_date,period)&&p.status==='RECEIVED'),p=>p.amount)
   const refunds=total(data.refunds.filter(r=>within(r.refund_date,period)&&r.status==='COMPLETED'),r=>r.amount)
-  const accrued=total(expenses,e=>e.amount)
-  const paid=total(data.costPayments.filter(p=>within(p.occurred_on,period)),p=>p.amount)
-  const unpaid=total(expenses.filter(e=>e.payment_status==='UNPAID'),e=>e.amount)
-  const partiallyPaid=total(expenses.filter(e=>e.payment_status==='PARTIALLY_PAID'),e=>e.amount)
+  const accruedBase=total(expenses,e=>e.amount)
+  const accruedFees=expenses.length*EXPENSE_TRANSFER_FEE
+  const accrued=accruedBase+accruedFees
+  const paidRows=data.costPayments.filter(p=>within(p.occurred_on,period))
+  const paidBase=total(paidRows,p=>p.amount)
+  const paidFees=paidRows.length*EXPENSE_TRANSFER_FEE
+  const paid=paidBase+paidFees
+  const unpaid=total(expenses.filter(e=>e.payment_status==='UNPAID'),e=>Number(e.amount)+EXPENSE_TRANSFER_FEE)
+  const partiallyPaid=total(expenses.filter(e=>e.payment_status==='PARTIALLY_PAID'),e=>Number(e.amount)+EXPENSE_TRANSFER_FEE)
   const costed=items.filter(item=>item.unit_cost!==null&&item.unit_cost!==undefined)
   const margin=total(costed,item=>item.line_total-Number(item.unit_cost)*item.quantity)
   const customerDates=new Map(data.customers.map(c=>[c.id,dayInColombo(new Date(c.created_at))]))
   const returning=new Set(orders.map(o=>o.customer_id).filter(id=>id&&customerDates.has(id)&&(customerDates.get(id)??'')<period.start)).size
-  return {orders:orders.length,items,sales,cash,refunds,accrued,paid,unpaid,partiallyPaid,
+  return {orders:orders.length,items,sales,cash,refunds,accrued,accruedBase,accruedFees,paid,paidBase,paidFees,unpaid,partiallyPaid,
     netCash:cash-refunds-paid,recordedResult:sales-refunds-accrued,
     margin,costedLines:costed.length,uncostedLines:items.length-costed.length,
     customers:data.customers.filter(c=>within(dayInColombo(new Date(c.created_at)),period)).length,
@@ -87,7 +93,7 @@ export function monthlySeries(data:AnalyticsData,period:Period) {
     const to=cursor.toISOString().slice(0,10)
     const s=summarize(data,{start:from<period.start?period.start:from,end:to>period.end?period.end:to})
     months.push({month:from.slice(0,7),label:new Date(from+'T00:00:00Z').toLocaleDateString('en',{month:'short',year:'2-digit',timeZone:'UTC'}),
-      sales:s.sales,refunds:s.refunds,accrued:s.accrued,paid:s.paid,cash:s.cash,netCash:s.netCash,result:s.recordedResult,customers:s.customers})
+      sales:s.sales,refunds:s.refunds,accrued:s.accrued,accruedBase:s.accruedBase,accruedFees:s.accruedFees,paid:s.paid,paidBase:s.paidBase,paidFees:s.paidFees,cash:s.cash,netCash:s.netCash,result:s.recordedResult,customers:s.customers})
   }
   return months
 }
