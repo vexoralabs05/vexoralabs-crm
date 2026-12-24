@@ -739,6 +739,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      crm_customer_attribution: {
+        Args: { p_customer_ids: string[] }
+        Returns: { customer_id: string; created_by_name: string; created_at: string; last_edited_by_name: string; last_edited_at: string | null }[]
+      }
       crm_chat_roster: {
         Args: Record<PropertyKey, never>
         Returns: { user_id: string; display_name: string; unread_count: number; last_seen: string | null; online: boolean }[]
