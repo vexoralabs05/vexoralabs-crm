@@ -54,3 +54,40 @@
 @media(max-width:1350px){.analytics-pro .analytics-share-body{grid-template-columns:minmax(0,1fr)}.analytics-pro .analytics-donut-wrap{max-width:208px}.analytics-pro .analytics-donut-total strong{font-size:17px}.analytics-pro .analytics-share-legend li{font-size:12px}}
 @media(max-width:900px){.analytics-pro .analytics-share-grid{grid-template-columns:minmax(0,1fr)}.analytics-pro .analytics-share-body{grid-template-columns:minmax(120px,.8fr) minmax(0,1.2fr)}}
 @media(max-width:520px){.analytics-pro .analytics-share-body{grid-template-columns:minmax(0,1fr)}.analytics-pro .analytics-donut-wrap{max-width:205px}.analytics-pro .analytics-share-legend li{grid-template-columns:10px minmax(0,1fr) max-content 40px;gap:6px;font-size:11px}.analytics-pro .analytics-chart .chart-wrap{height:320px}.analytics-pro .growth-chart-wrap{height:290px}}
+
+/* Product income is a full-width, responsive report rather than a division-only ranking */
+.analytics-pro .product-income-panel{margin:15px 0;min-width:0;padding:clamp(12px,1.7vw,20px)}
+.analytics-pro .product-income-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:14px}
+.analytics-pro .product-income-head h2{font-size:clamp(17px,1.45vw,22px);margin:5px 0}
+.analytics-pro .product-income-head button{flex-shrink:0}
+.analytics-pro .product-income-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));align-items:end;gap:10px;margin-bottom:13px}
+.analytics-pro .product-income-controls label{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600;min-width:0}
+.analytics-pro .product-income-controls input:not([type=checkbox]),.analytics-pro .product-income-controls select{width:100%;min-width:0;padding:11px 12px;min-height:40px;border:1px solid var(--border,#303039);border-radius:8px;background:#161923;color:var(--text,#f3f6ff);font:inherit}
+.analytics-pro .product-income-search{position:relative}
+.analytics-pro .product-income-search>svg{position:absolute;left:11px;top:12px;color:var(--muted)}
+.analytics-pro .product-income-search>input{padding-left:35px!important}
+.analytics-pro .product-income-controls .product-income-toggle{flex-direction:row;align-items:center;min-height:40px;font-size:11px;font-weight:400}
+.analytics-pro .product-income-toggle input{width:17px;height:17px;accent-color:#ed646d;flex:none}
+.analytics-pro .product-income-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:12px 0}
+.analytics-pro .product-income-summary>div{position:relative;display:flex;flex-direction:column;gap:7px;min-width:0;padding:14px;background:rgba(118,155,193,.08);border:1px solid var(--border,#303039);border-radius:10px}
+.analytics-pro .product-income-summary svg{color:#f0bd73}
+.analytics-pro .product-income-summary span{font-size:11px;color:var(--muted)}
+.analytics-pro .product-income-summary strong{font-size:clamp(14px,1.4vw,20px);overflow-wrap:anywhere}
+.analytics-pro .product-income-summary b{font-size:13px;color:#79d6bb}
+.analytics-pro .product-income-table-wrap{overflow-x:auto;min-width:0;max-width:100%}
+.analytics-pro .product-income-table{width:100%;min-width:780px;border-collapse:collapse}
+.analytics-pro .product-income-table th{font-size:11px;color:var(--muted);text-align:right;white-space:nowrap;padding:12px 9px;border-bottom:1px solid var(--border,#303039)}
+.analytics-pro .product-income-table th:first-child,.analytics-pro .product-income-table td:first-child{text-align:left}
+.analytics-pro .product-income-table td{font-size:12px;text-align:right;padding:12px 9px;vertical-align:top;border-bottom:1px solid var(--border,#303039);white-space:normal}
+.analytics-pro .product-income-table td:not(:first-child){white-space:nowrap}
+.analytics-pro .product-income-name{min-width:130px;max-width:350px;overflow-wrap:anywhere}
+.analytics-pro .product-income-table td small{display:block;font-size:10px;color:var(--muted);margin-top:5px;white-space:normal}
+.analytics-pro .product-income-variants{margin-top:7px}
+.analytics-pro .product-income-variants summary{cursor:pointer;color:#99b9fb;font-size:11px}
+.analytics-pro .product-income-variants ul{list-style:none;margin:8px 0 0;padding:0}
+.analytics-pro .product-income-variants li{padding:6px 0;border-top:1px solid var(--border,#303039);font-size:11px}
+.analytics-pro .product-income-variants li small{line-height:1.45}
+.analytics-pro .product-income-reconcile{display:flex;flex-wrap:wrap;gap:7px 12px;padding:10px;border-radius:8px;background:rgba(118,155,193,.09);font-size:11px;margin-top:12px;line-height:1.5}
+.analytics-pro .product-income-note{font-size:11px;line-height:1.6;margin:12px 0 0}
+.analytics-pro .growth-bottom-grid.product-income-full{grid-template-columns:minmax(0,1fr)}
+@media(max-width:720px){.analytics-pro .product-income-head{flex-wrap:wrap}.analytics-pro .product-income-summary{grid-template-columns:1fr}.analytics-pro .product-income-table{min-width:0}.analytics-pro .product-income-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}.analytics-pro .product-income-table tbody{display:grid;gap:10px}.analytics-pro .product-income-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid var(--border,#303039);border-radius:10px;padding:8px;gap:4px}.analytics-pro .product-income-table td{display:flex;flex-direction:column;gap:3px;text-align:left!important;padding:6px;border:0;border-radius:5px;white-space:normal!important;overflow-wrap:anywhere;min-width:0}.analytics-pro .product-income-table td:first-child{grid-column:1/-1;border-bottom:1px solid var(--border,#303039)}.analytics-pro .product-income-table td::before{content:attr(data-label);color:var(--muted);font-size:10px;font-weight:500}.analytics-pro .product-income-name{min-width:0;max-width:none}}
