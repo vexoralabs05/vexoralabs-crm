@@ -15,7 +15,7 @@ const chat=supabase as unknown as {
 }
 export function requestChatUnread(userId:string){window.dispatchEvent(new CustomEvent(REFRESH,{detail:{userId}}))}
 export default function TeamChatNotifier({userId,onOpen}:{userId:string;onOpen:()=>void}){
- const [state,setState]=useState<{userId:string;count:number;error:boolean;online:number|null}>({userId,count:0,error:false,online:null})
+ const [state,setState]=useState<{userId:string;count:number;error:boolean;online:string[]|null}>({userId,count:0,error:false,online:null})
  useEffect(()=>{
   let alive=true,inFlight=false,again=false,rosterAt=0,heartbeatAt=0
   let cachedRoster:ChatRosterDetail|null=null
@@ -47,7 +47,7 @@ export default function TeamChatNotifier({userId,onOpen}:{userId:string;onOpen:(
       try{
        const {data,error}=await rosterPromise
        if(error)throw error
-       if(alive){const rows=data??[];cachedRoster={userId,rows,error:null};setState(prev=>({...prev,userId,online:rows.filter(r=>r.online).length}));publishRoster()}
+       if(alive){const rows=data??[];cachedRoster={userId,rows,error:null};setState(prev=>({...prev,userId,online:rows.filter(r=>r.online).map(r=>r.display_name)}));publishRoster()}
       }catch{if(alive){cachedRoster={userId,rows:null,error:'Unable to load the staff directory. Refresh to retry.'};setState(prev=>({...prev,online:null}));publishRoster()}}
     }
    }finally{inFlight=false;if(again){again=false;void load()}}
@@ -61,8 +61,8 @@ export default function TeamChatNotifier({userId,onOpen}:{userId:string;onOpen:(
  },[userId])
  const count=state.userId===userId?state.count:0
  const online=state.userId===userId?state.online:null
- const label=(state.userId===userId&&state.error?'Open team chat. Unread count unavailable.':count?'Open team chat, '+count+' unread messages':'Open team chat')+(online===null?'':', '+online+' team members online')
+ const label=(state.userId===userId&&state.error?'Open team chat. Unread count unavailable.':count?'Open team chat, '+count+' unread messages':'Open team chat')+(online===null?'':online.length?', '+online.length+' team members online: '+online.join(', '):', no other team members online')
  return <button type="button" className="team-chat-notifier" onClick={onOpen} title={label} aria-label={label}>
-  <img src="/vex.jpg" alt="" aria-hidden="true"/>{online!==null&&<span className={'team-chat-notifier-presence'+(online>0?' online':'')} aria-hidden="true"/>}{count>0&&<span className="team-chat-notifier-count" aria-hidden="true">{count>99?'99+':count}</span>}
+  <img src="/vex.jpg" alt="" aria-hidden="true"/>{online!==null&&<span className={'team-chat-notifier-presence'+(online.length>0?' online':'')} aria-hidden="true"/>}{count>0&&<span className="team-chat-notifier-count" aria-hidden="true">{count>99?'99+':count}</span>}
  </button>
 }
