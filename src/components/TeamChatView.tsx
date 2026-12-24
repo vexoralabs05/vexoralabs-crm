@@ -1,0 +1,208 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
+import { ArrowLeft, MessageCircle, RefreshCw, Search, Send, Users } from 'lucide-react'
+import { supabase } from '../lib/supabase'
+import { requestChatUnread, CHAT_UNREAD_EVENT } from './TeamChatNotifier'
+import type { ChatUnreadDetail, ChatUnreadRow } from './TeamChatNotifier'
+import './team-chat.css'
+
+type Staff = {user_id:string;display_name:string;unread_count:number}
+type Message = {id:number;sender_id:string;sender_name:string;recipient_id:string|null;body:string;created_at:string}
+type Thread = string|null|undefined
+// Narrow RPC bridge keeps the call contracts explicit while generated database types are updated.
+type Rpc = {rpc(name:'crm_chat_roster',args?:Record<string,never>):PromiseLike<{data:Staff[]|null;error:{message:string}|null}>;rpc(name:'crm_chat_history',args:{p_thread_user_id:string|null;p_before_id:number|null;p_limit:number}):PromiseLike<{data:Message[]|null;error:{message:string}|null}>;rpc(name:'crm_chat_send',args:{p_recipient_id:string|null;p_body:string}):PromiseLike<{data:number|null;error:{message:string}|null}>;rpc(name:'crm_chat_mark_read',args:{p_thread_user_id:string|null;p_through_id:number}):PromiseLike<{data:unknown;error:{message:string}|null}>}
+const chat = supabase as unknown as Rpc
+const PAGE=40, POLL=15000, MAX_BODY=4000
+const dayFormat=new Intl.DateTimeFormat('en-LK',{timeZone:'Asia/Colombo',dateStyle:'medium'})
+const timeFormat=new Intl.DateTimeFormat('en-LK',{timeZone:'Asia/Colombo',hour:'numeric',minute:'2-digit'})
+const day=(s:string)=>dayFormat.format(new Date(s))
+const time=(s:string)=>timeFormat.format(new Date(s))
+const initial=(name:string)=>name.trim().slice(0,2).toUpperCase()||'ST'
+const recent=(rows:Message[])=>rows.filter(m=>Date.parse(m.created_at)>=Date.now()-7*86400000)
+const mergeMessages=(existing:Message[], next:Message[])=>recent([...new Map([...existing,...next].map(m=>[m.id,m])).values()]).sort((a,b)=>a.id-b.id)
+const errorText=(e:unknown)=>e instanceof Error?e.message:typeof e==='object'&&e!==null&&'message' in e?String(e.message):'Unable to load chat. Try again.'
+
+export default function TeamChatView({userId}:{userId:string}){
+  const [roster,setRoster]=useState<Staff[]>([])
+  const [rosterReady,setRosterReady]=useState(false)
+  const [unreads,setUnreads]=useState<ChatUnreadRow[]>([])
+  const [rosterError,setRosterError]=useState('')
+  const [search,setSearch]=useState('')
+  const [thread,setThread]=useState<Thread>(undefined)
+  const [savedFormer,setSavedFormer]=useState<string[]>([])
+  const [history,setHistory]=useState<{thread:Thread;rows:Message[];more:boolean}>({thread:undefined,rows:[],more:false})
+  const [busy,setBusy]=useState(false)
+  const [olderBusy,setOlderBusy]=useState(false)
+  const [messageError,setMessageError]=useState('')
+  const [draft,setDraft]=useState('')
+  const [sending,setSending]=useState(false)
+  const listRef=useRef<HTMLDivElement>(null)
+  const stickBottom=useRef(true), markHigh=useRef(0), reading=useRef(false)
+  const generation=useRef(0), requestMore=useRef(false), sendingRef=useRef(false)
+  const selectedRef=useRef<Thread>(undefined)
+  const historyRef=useRef(history)
+  const loadLatestRef=useRef<(()=>Promise<void>)|null>(null)
+  const pageRestore=useRef<{height:number;top:number}|null>(null)
+  const unreadCount=(id:Thread)=>Number(unreads.find(row=>row.thread_user_id===id)?.unread_count??0)
+  useEffect(()=>{
+    let alive=true,inFlight=false
+    const load=async()=>{
+      if(!alive||inFlight||document.hidden)return
+      inFlight=true
+      try{
+        const {data,error}=await chat.rpc('crm_chat_roster')
+        if(error)throw error
+        if(alive){setRoster(data??[]);setRosterReady(true);setRosterError('')}
+      }catch(e){if(alive)setRosterError(errorText(e))}finally{inFlight=false}
+    }
+    const receive=(event:Event)=>{
+      const detail=(event as CustomEvent<ChatUnreadDetail>).detail
+      if(detail?.userId!==userId)return
+      setUnreads(detail.rows)
+      setSavedFormer(previous=>[...new Set([...previous,...detail.rows.filter(x=>x.thread_user_id!==null).map(x=>x.thread_user_id as string)])])
+    }
+    const wake=()=>{if(!document.hidden){void load();requestChatUnread(userId)}}
+    window.addEventListener(CHAT_UNREAD_EVENT,receive)
+    window.addEventListener('focus',wake)
+    document.addEventListener('visibilitychange',wake)
+    wake()
+    const timer=window.setInterval(()=>void load(),60000)
+    return()=>{alive=false;window.clearInterval(timer);window.removeEventListener(CHAT_UNREAD_EVENT,receive);window.removeEventListener('focus',wake);document.removeEventListener('visibilitychange',wake)}
+  },[userId])
+  const pick=(id:Thread)=>{
+    if(id===selectedRef.current)return
+    generation.current+=1;selectedRef.current=id;requestMore.current=false;setOlderBusy(false)
+    markHigh.current=0;reading.current=false;stickBottom.current=true;pageRestore.current=null
+    const empty={thread:id,rows:[],more:false};historyRef.current=empty;setHistory(empty)
+    setThread(id);setMessageError('');setDraft('');setBusy(id!==undefined)
+  }
+  const markVisible=useCallback(async()=>{
+    const el=listRef.current, id=selectedRef.current
+    if(id===undefined||!el||document.hidden||historyRef.current.thread!==id||reading.current)return
+    const bounds=el.getBoundingClientRect()
+    if(bounds.height===0||bounds.bottom<=0||bounds.top>=window.innerHeight)return
+    let through=0
+    for(const msg of el.querySelectorAll<HTMLElement>('[data-incoming-id]')){
+      const rect=msg.getBoundingClientRect()
+      if(rect.top<Math.min(bounds.bottom,window.innerHeight)&&rect.bottom>Math.max(bounds.top,0))through=Math.max(through,Number(msg.dataset.incomingId))
+    }
+    if(!through||through<=markHigh.current)return
+    const gen=generation.current;reading.current=true
+    try{
+      const {error}=await chat.rpc('crm_chat_mark_read',{p_thread_user_id:id,p_through_id:through})
+      if(!error&&gen===generation.current){markHigh.current=through;requestChatUnread(userId)}
+    }catch{/* Keep unread; the next visible refresh retries. */}
+    finally{if(gen===generation.current)reading.current=false}
+  },[userId])
+  useEffect(()=>{
+    if(thread===undefined)return
+    let alive=true,inFlight=false
+    const gen=generation.current
+    const load=async()=>{
+      if(!alive||inFlight||document.hidden||requestMore.current)return
+      inFlight=true
+      try{
+        const {data,error}=await chat.rpc('crm_chat_history',{p_thread_user_id:thread,p_before_id:null,p_limit:PAGE})
+        if(error)throw error
+        if(!alive||gen!==generation.current)return
+        const rows=data??[]
+        const prev=historyRef.current
+        const next={thread,rows:mergeMessages(prev.rows,rows),more:prev.rows.length>PAGE?prev.more:rows.length===PAGE}
+        historyRef.current=next;setHistory(next);setMessageError('')
+      }catch(e){if(alive&&gen===generation.current)setMessageError(errorText(e))}
+      finally{inFlight=false;if(alive&&gen===generation.current)setBusy(false)}
+    }
+    loadLatestRef.current=load
+    const wake=()=>{if(!document.hidden){void load();void markVisible()}}
+    wake()
+    const timer=window.setInterval(wake,POLL)
+    window.addEventListener('focus',wake);document.addEventListener('visibilitychange',wake)
+    return()=>{alive=false;loadLatestRef.current=null;window.clearInterval(timer);window.removeEventListener('focus',wake);document.removeEventListener('visibilitychange',wake)}
+  },[thread,markVisible])
+  useEffect(()=>{
+    const el=listRef.current
+    if(!el)return
+    const previous=pageRestore.current
+    if(previous){el.scrollTop=previous.top+el.scrollHeight-previous.height;pageRestore.current=null}
+    else if(stickBottom.current)el.scrollTop=el.scrollHeight
+    const frame=requestAnimationFrame(()=>void markVisible())
+    return()=>cancelAnimationFrame(frame)
+  },[history,markVisible])
+  const older=async()=>{
+    if(thread===undefined||requestMore.current||!history.more||!history.rows.length)return
+    const gen=generation.current;requestMore.current=true;setOlderBusy(true);setMessageError('')
+    try{
+      const {data,error}=await chat.rpc('crm_chat_history',{p_thread_user_id:thread,p_before_id:history.rows[0].id,p_limit:PAGE})
+      if(error)throw error
+      if(gen!==generation.current)return
+      if(listRef.current)pageRestore.current={height:listRef.current.scrollHeight,top:listRef.current.scrollTop}
+      const next={thread,rows:mergeMessages(historyRef.current.rows,data??[]),more:(data??[]).length===PAGE}
+      historyRef.current=next;setHistory(next)
+    }catch(e){if(gen===generation.current)setMessageError(errorText(e))}
+    finally{if(gen===generation.current){requestMore.current=false;setOlderBusy(false)}}
+  }
+  const active=thread===null||roster.some(x=>x.user_id===thread)
+  const send=async(e:FormEvent)=>{
+    e.preventDefault();const text=draft.trim(), id=thread
+    if(id===undefined||!text||text.length>MAX_BODY||!rosterReady||!active||sendingRef.current)return
+    const gen=generation.current;sendingRef.current=true;setSending(true);setMessageError('')
+    try{
+      const {error}=await chat.rpc('crm_chat_send',{p_recipient_id:id,p_body:text})
+      if(error)throw error
+      if(gen===generation.current){setDraft('');stickBottom.current=true;await loadLatestRef.current?.()}
+      requestChatUnread(userId)
+    }catch(e){if(gen===generation.current)setMessageError(errorText(e))}
+    finally{sendingRef.current=false;setSending(false)}
+  }
+  const current=roster.find(x=>x.user_id===thread)
+  const visibleRows=history.thread===thread?history.rows:[]
+  const formerName=visibleRows.find(x=>x.sender_id===thread)?.sender_name
+  const name=thread===null?'Team broadcast':current?.display_name??formerName??'Former staff'
+  const searchText=search.trim().toLowerCase()
+  const activeRows=roster.filter(x=>x.display_name.toLowerCase().includes(searchText))
+  const formerRows=savedFormer.filter(id=>!roster.some(x=>x.user_id===id)&&!searchText)
+  function row(id:string|null,label:string,count:number,sub:string){
+    return <button key={id??'team'} type="button" className={'team-chat-contact'+(thread===id?' selected':'')} onClick={()=>pick(id)} aria-current={thread===id?'true':undefined}>
+      <span className={'team-chat-avatar'+(id===null?' team-chat-team':'')}>{id===null?<Users size={20}/>:initial(label)}</span>
+      <span className="team-chat-contact-name"><strong>{label}</strong><small>{sub}</small></span>
+      {count>0&&<span className="team-chat-count" aria-label={count+' unread'}>{count>99?'99+':count}</span>}
+    </button>
+  }
+  return <section className="content-section team-chat">
+    <div className="page-heading"><div><p className="eyebrow">PRIVATE WORKSPACE</p><h1>Team chat</h1><p className="muted">Direct messages and team broadcasts. Only active staff have access; messages expire after 7 days.</p></div></div>
+    <div className={'team-chat-layout panel'+(thread!==undefined?' thread-selected':'')}>
+      <aside className="team-chat-roster" aria-label="Conversations">
+        <div className="team-chat-search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search staff by name" aria-label="Search staff by name"/></div>
+        {rosterError&&<p className="error-text" role="alert">{rosterError}</p>}
+        {(!searchText||'team broadcast'.includes(searchText))&&row(null,'Team broadcast',unreadCount(null),'Everyone on the active team')}
+        <p className="team-chat-list-label">DIRECT MESSAGES</p>
+        {!rosterReady&&!rosterError&&<p className="muted">Loading team…</p>}
+        {activeRows.map(x=>row(x.user_id,x.display_name,unreads.length?unreadCount(x.user_id):Number(x.unread_count),'Team member'))}
+        {formerRows.map((id,i)=>row(id,'Former staff '+(i+1),unreadCount(id),'Read-only history'))}
+        {rosterReady&&activeRows.length===0&&formerRows.length===0&&<p className="muted team-chat-empty-list">No matching team members.</p>}
+      </aside>
+      {thread===undefined?<div className="team-chat-placeholder"><MessageCircle size={42}/><h2>Start a conversation</h2><p className="muted">Select a staff member or broadcast to the team.</p></div>:
+        <div className="team-chat-thread">
+          <header className="team-chat-header"><button type="button" className="icon-btn team-chat-back" onClick={()=>pick(undefined)} aria-label="Back to conversations"><ArrowLeft size={21}/></button><span className="team-chat-avatar">{thread===null?<Users size={20}/>:initial(name)}</span><div><strong>{name}</strong><small>{thread===null?'Visible to all active staff':active?'Private direct message':'Read-only conversation'}</small></div><button type="button" className="icon-btn team-chat-refresh" title="Refresh messages" aria-label="Refresh messages" onClick={()=>void loadLatestRef.current?.()} disabled={busy}><RefreshCw size={17}/></button></header>
+          <div className="team-chat-messages" ref={listRef} role="log" aria-label={'Messages in '+name} aria-live="polite" onScroll={()=>{if(listRef.current){const el=listRef.current;stickBottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<65};void markVisible()}}>
+            <p className="team-chat-expiry">History is retained for 7 days</p>
+            {history.more&&<button type="button" className="secondary-btn team-chat-older" onClick={()=>void older()} disabled={olderBusy}>{olderBusy?'Loading…':'Load older messages'}</button>}
+            {busy&&<p className="muted team-chat-empty-list">Loading messages…</p>}
+            {!busy&&visibleRows.length===0&&<p className="muted team-chat-empty-list">No messages yet. Start the conversation.</p>}
+            {visibleRows.map((m,i)=><div key={m.id} className="team-chat-message-item">
+              {(i===0||day(visibleRows[i-1].created_at)!==day(m.created_at))&&<div className="team-chat-day">{day(m.created_at)}</div>}
+              <article className={'team-chat-message'+(m.sender_id===userId?' mine':'')} data-incoming-id={m.sender_id===userId?undefined:m.id}>
+                {m.sender_id!==userId&&<strong>{m.sender_name}</strong>}
+                <p>{m.body}</p><small><time dateTime={m.created_at}>{time(m.created_at)}</time></small>
+              </article>
+            </div>)}
+          </div>
+          {messageError&&<p role="alert" className="team-chat-error error-text">{messageError}</p>}
+          {rosterReady&&active?<form className="team-chat-composer" onSubmit={send}>
+            {thread===null&&<label className="team-chat-broadcast-note" htmlFor="team-chat-message">Broadcast: everyone on the active team will see this message.</label>}
+            <div className="team-chat-input-row"><textarea id="team-chat-message" aria-label="Message" rows={2} maxLength={MAX_BODY} value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Type a message…" disabled={sending} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form?.requestSubmit()}}}/><button type="submit" className="primary-btn team-chat-send" disabled={sending||!draft.trim()} aria-label={thread===null?'Send broadcast':'Send message'}><Send size={19}/></button></div><small className="team-chat-char-count">{draft.length}/{MAX_BODY} · Shift+Enter for new line</small>
+          </form>:<p className="muted team-chat-readonly">{rosterReady?'This account is no longer active. History is read-only.':'Checking team access…'}</p>}
+        </div>}
+    </div>
+  </section>
+}
