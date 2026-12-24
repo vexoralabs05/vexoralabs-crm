@@ -471,3 +471,95 @@ tbody tr:hover td{background:rgba(117,241,251,.035)}
  .content-section,.metric-card,.panel,.table-card,.sidebar,button,.nav-item,.icon-btn{animation:none!important;transition:none!important}
  .metric-card:hover,button:active{transform:none!important}
 }
+
+
+/* Layout polish: keep card spacing stable and make narrow-screen controls predictable. */
+:root{--section-space:clamp(14px,1.5vw,24px)}
+.content-section> .panel + .panel,
+.content-section> .panel + .table-card,
+.content-section> .table-card + .panel,
+.content-section> .table-card + .table-card,
+.content-section> .metrics-grid + .panel,
+.content-section> .dashboard-grid + .panel{margin-top:var(--section-space)}
+/* Dashboard/sales/analytics own their vertical rhythm; do not double their layout gaps. */
+.pro-overview> .panel + .panel,.pro-overview> .panel + .table-card,
+.sales-workspace> .panel + .panel,.sales-workspace> .panel + .table-card,
+.analytics-pro> .panel + .panel,.analytics-pro> .panel + .table-card{margin-top:0}
+.metrics-grid>*,.dashboard-grid>*,.analytics-grid>*,.vpn-grid>*,.settings-layout>*,
+.growth-metric-grid>*,.growth-analysis-grid>*,.growth-bottom-grid>*{min-width:0;max-width:100%}
+.metric-card,.growth-metric{overflow-wrap:anywhere}
+.metric-top>span,.growth-metric-top>span,.growth-comparison>span,.growth-comparison>b{min-width:0;overflow-wrap:anywhere}
+.metric-top>svg,.growth-metric-top>svg{flex-shrink:0}
+.chart-panel>.chart-wrap,.analytics-chart>.chart-wrap,.growth-chart-card>.growth-chart-wrap{min-width:0;max-width:100%}
+.form-actions>button,.modal-actions>button,.analytics-actions>button{max-width:100%}
+.toolbar>*,.analytics-filter>*,.panel-heading>*{min-width:0;max-width:100%}
+.panel-heading h2,.panel-heading h3{overflow-wrap:anywhere}
+
+/* Date stays beside the breadcrumb on desktop, under it beside the menu on phones. */
+.topbar .business-date-chip{
+  display:inline-flex;align-items:center;gap:6px;flex:0 1 auto;
+  min-width:0;max-width:100%;line-height:1.35;padding:5px 9px;
+  font-size:11px;font-weight:600;color:#b7eef2;
+  border:1px solid rgba(117,241,251,.16);border-radius:8px;
+  background:rgba(0,216,238,.065);overflow-wrap:anywhere;
+}
+.topbar .business-date-chip>svg{flex:0 0 auto}
+.topbar .business-date-chip>*{min-width:0}
+.topbar .top-left .crumb{flex:0 1 auto;min-width:0}
+.topbar .top-actions{min-width:0}
+.topbar .renewal-popover-heading>div{min-width:0;overflow-wrap:anywhere}
+.topbar .renewal-popover-actions>button{min-width:0;max-width:100%;white-space:normal}
+
+/* Avoid moving cards into neighbors on hover; the subtle enter motion never changes layout. */
+.content-section{animation:none}
+.metric-card:hover{transform:none}
+.metric-card,.panel,.table-card,.growth-metric{transition:none}
+.panel:hover{border-color:var(--surface-border);box-shadow:0 8px 28px rgba(0,0,0,.16),inset 0 1px rgba(255,255,255,.04)}
+@keyframes crm-card-arrive{from{opacity:.88;transform:translateY(3px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:no-preference){
+  .metrics-grid>.metric-card,.growth-metric-grid>.growth-metric,
+  .pro-bank-grid>.pro-bank-card,.pro-profit-strip>.pro-profit-card,
+  .pro-cost-totals>div,.pro-chart-totals>div{animation:crm-card-arrive 180ms ease-out both}
+}
+@media(hover:hover) and (pointer:fine){
+  .metric-card,.growth-metric,.pro-bank-card,.pro-profit-card{transition:border-color .18s ease,box-shadow .18s ease}
+  .metric-card:hover,.growth-metric:hover,.pro-bank-card:hover,.pro-profit-card:hover{border-color:rgba(117,241,251,.32);box-shadow:0 7px 22px rgba(0,0,0,.18)}
+}
+@media(prefers-reduced-motion:reduce){
+  .metric-card,.growth-metric,.pro-bank-card,.pro-profit-card,.pro-cost-totals>div,.pro-chart-totals>div{animation:none!important;transition:none!important}
+}
+@media(max-width:720px){
+  .topbar{align-items:center;gap:8px;min-height:62px}
+  .topbar .top-left{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:7px;row-gap:3px;align-items:center}
+  .topbar .top-left .mobile-menu{grid-column:1;grid-row:1 / span 2;align-self:center}
+  .topbar .top-left .crumb{grid-column:2;min-width:0;overflow-wrap:anywhere;line-height:1.25}
+  .topbar .top-left .business-date-chip{grid-column:2;justify-self:start;font-size:10px;padding:2px 5px;gap:4px;line-height:1.3}
+  .topbar .top-left .business-date-chip>svg{width:12px;height:12px}
+  .topbar .top-actions{gap:7px;align-items:center}
+  /* The header can grow to two rows; anchor notifications to its actual bottom,
+     not the old fixed 64px Y position. Preserve a usable scrolling area. */
+  .topbar .renewal-notification-host{position:static}
+  .topbar .renewal-popover{position:absolute;top:calc(100% + 6px);right:12px;left:auto;width:min(380px,calc(100% - 24px));max-height:calc(100vh - 130px);max-height:calc(100dvh - 130px);overflow:auto;overscroll-behavior-y:contain}
+  .topbar .renewal-popover-close{min-width:40px;min-height:40px;flex-shrink:0}
+  .topbar .renewal-notification{min-width:40px;min-height:40px}
+  .table-card:not(.sales-table){overflow-x:auto;max-width:100%}
+  /* Sales has purpose-built stacked row cards, not a scrolling table. The
+     base stylesheet loads after SalesView.css, so override its generic
+     table minimum width/overflow with the deliberately scoped selector. */
+  .sales-workspace .sales-table.table-card{overflow:visible;background:none;border:0;box-shadow:none;backdrop-filter:none;border-radius:0}
+  .sales-workspace .sales-table.table-card::before{content:none;display:none}
+  .sales-workspace .sales-table.table-card table,.sales-workspace .sales-table.table-card tbody{display:block;width:100%;min-width:0;max-width:100%}
+  .sales-workspace .sales-table.table-card tr{min-width:0;max-width:100%;margin-bottom:12px;gap:12px}
+  .sales-workspace .sales-table.table-card td{min-width:0;overflow-wrap:anywhere}
+  .sales-workspace .sales-table.table-card .row-actions .compact{min-height:44px;max-width:100%}
+  .renewal-history{scroll-margin-top:118px}
+  .metrics-grid,.growth-metric-grid{gap:12px}
+  .dashboard-grid,.analytics-grid,.settings-layout,.vpn-grid,.growth-bottom-grid{gap:14px}
+  .metric-card>small,.growth-comparison{overflow-wrap:anywhere}
+}
+@media(max-width:420px){
+  .topbar .top-actions{gap:5px}
+  .topbar .top-left{column-gap:5px}
+  .topbar .live-status{max-width:43px}
+  .topbar .top-left .business-date-chip{max-width:100%}
+}
