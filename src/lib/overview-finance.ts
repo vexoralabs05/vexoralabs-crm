@@ -10,7 +10,7 @@ const cents=(n:number)=>Math.round(Number(n)*100)
 const sum=<T>(rows:T[],amount:(row:T)=>number)=>rows.reduce((total,row)=>total+cents(amount(row)),0)/100
 const inside=(d:string,from:string,to:string)=>d>=from&&d<=to
 export function periodSummary(orders:OrderTotal[],expenses:ExpenseTotal[],refunds:RefundTotal[],events:FinanceEvent[],from:string,to:string){
- const validOrders=orders.filter(x=>inside(x.order_date,from,to)&&!['DRAFT','CANCELLED'].includes(x.status))
+ const validOrders=orders.filter(x=>inside(x.order_date,from,to)&&!['DRAFT','CANCELLED','VOIDED'].includes(x.status))
  const costs=expenses.filter(x=>inside(x.expense_date,from,to)&&x.payment_status!=='VOIDED')
  const booked=sum(validOrders,x=>x.total_amount)
  const accruedBase=sum(costs,x=>x.amount)
@@ -42,7 +42,7 @@ export function previousMonth(month:string){const [year,n]=month.split('-').map(
 export function inferredOpening(actual:number,events:FinanceEvent[],from:string,to:string){const {cashNet}=periodSummary([],[],[],events,from,to);return (cents(actual)-cents(cashNet))/100}
 
 export function hasProfitRecords(orders:OrderTotal[],expenses:ExpenseTotal[],refunds:RefundTotal[],from:string,to:string){
- return orders.some(x=>inside(x.order_date,from,to)&&!['DRAFT','CANCELLED'].includes(x.status))||expenses.some(x=>inside(x.expense_date,from,to)&&x.payment_status!=='VOIDED')||refunds.some(x=>inside(x.refund_date,from,to)&&x.status==='COMPLETED')
+ return orders.some(x=>inside(x.order_date,from,to)&&!['DRAFT','CANCELLED','VOIDED'].includes(x.status))||expenses.some(x=>inside(x.expense_date,from,to)&&x.payment_status!=='VOIDED')||refunds.some(x=>inside(x.refund_date,from,to)&&x.status==='COMPLETED')
 }
 export function expenseCategoryBreakdown(rows:ExpenseTotal[],from:string,to:string){
  const groups=new Map<string,number>()
