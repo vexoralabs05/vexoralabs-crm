@@ -1,0 +1,37 @@
+// Financial figures are expressed in LKR; calculate using integer cents.
+export type MoneyRow = { amount: number }
+export type FinanceEvent = MoneyRow & { occurred_on: string; event_type: string }
+export type OrderTotal = { order_date:string; total_amount:number; status:string }
+export type ExpenseTotal = MoneyRow & { expense_date:string; payment_status:string }
+export type RefundTotal = MoneyRow & { refund_date:string; status:string }
+export type Baseline = { opening_date:string; opening_amount:number|null; bank_as_of:string; bank_balance:number|null; prior_result:number|null }
+const cents=(n:number)=>Math.round(Number(n)*100)
+const sum=<T>(rows:T[],amount:(row:T)=>number)=>rows.reduce((total,row)=>total+cents(amount(row)),0)/100
+const inside=(d:string,from:string,to:string)=>d>=from&&d<=to
+export function periodSummary(orders:OrderTotal[],expenses:ExpenseTotal[],refunds:RefundTotal[],events:FinanceEvent[],from:string,to:string){
+ const validOrders=orders.filter(x=>inside(x.order_date,from,to)&&!['DRAFT','CANCELLED'].includes(x.status))
+ const costs=expenses.filter(x=>inside(x.expense_date,from,to)&&x.payment_status!=='VOIDED')
+ const booked=sum(validOrders,x=>x.total_amount)
+ const accrued=sum(costs,x=>x.amount)
+ const completedRefunds=sum(refunds.filter(x=>x.status==='COMPLETED'&&inside(x.refund_date,from,to)),x=>x.amount)
+ const pending=sum(costs.filter(x=>['UNPAID','PARTIALLY_PAID'].includes(x.payment_status)),x=>x.amount)
+ const cash=events.filter(x=>inside(x.occurred_on,from,to))
+ const cashIn=sum(cash.filter(x=>x.event_type==='PAYMENT_RECEIVED'),x=>x.amount)
+ const cashOut=sum(cash.filter(x=>['EXPENSE_PAID','REFUND'].includes(x.event_type)),x=>x.amount)
+ return {booked,accrued,refunds:completedRefunds,pending,cashIn,cashOut,profit:(cents(booked)-cents(completedRefunds)-cents(accrued))/100,cashNet:(cents(cashIn)-cents(cashOut))/100,count:validOrders.length}
+}
+export function projectedFunds(baseline:Baseline,events:FinanceEvent[],asOf:string):number|null{
+ if(baseline.opening_amount===null||asOf<baseline.opening_date)return null
+ const {cashNet}=periodSummary([],[],[],events,baseline.opening_date,asOf)
+ return (cents(baseline.opening_amount)+cents(cashNet))/100
+}
+export function parseBaseline(raw:unknown,today:string):Baseline{
+ const base:Baseline={opening_date:today.slice(0,7)+'-01',opening_amount:null,bank_as_of:today,bank_balance:null,prior_result:null}
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return base
+ const x=raw as Record<string,unknown>
+ const date=(value:unknown,fallback:string)=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&value<=today?value:fallback
+ const amount=(value:unknown)=>typeof value==='number'&&Number.isFinite(value)&&Math.abs(value)<1e12?value:null
+ return {opening_date:date(x.opening_date,base.opening_date),opening_amount:amount(x.opening_amount),bank_as_of:date(x.bank_as_of,today),bank_balance:amount(x.bank_balance),prior_result:amount(x.prior_result)}
+}
+export function monthEnd(month:string){const [year,n]=month.split('-').map(Number);return new Date(Date.UTC(year,n,0)).toISOString().slice(0,10)}
+export function previousMonth(month:string){const [year,n]=month.split('-').map(Number);return new Date(Date.UTC(year,n-2,1)).toISOString().slice(0,7)}
