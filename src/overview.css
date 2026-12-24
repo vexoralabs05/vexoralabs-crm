@@ -98,3 +98,29 @@
 @media(max-width:520px){.pro-product-grid{grid-template-columns:minmax(0,1fr)}.pro-product-leader{align-items:flex-start;flex-direction:column;gap:5px}.pro-product-leader strong{margin-left:0}}
 
 .pro-overview-details{min-width:0;border-radius:11px}.pro-overview-details summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;cursor:pointer;border:1px solid var(--border,#34343c);border-radius:10px;background:rgba(118,155,193,.06)}.pro-overview-details summary::-webkit-details-marker{display:none}.pro-overview-details summary>span{display:flex;flex-direction:column;gap:4px;min-width:0}.pro-overview-details summary small{color:var(--muted);font-size:11px;line-height:1.4}.pro-overview-details summary svg{flex-shrink:0;transition:transform .18s}.pro-overview-details[open] summary svg{transform:rotate(180deg)}.pro-overview-details summary:focus-visible{outline:2px solid #ef6970;outline-offset:2px}.pro-more-finance{padding:12px}.pro-more-finance .metrics-grid{margin-top:12px}.pro-expense-analysis .pro-overview-details{margin-top:12px}.pro-overview>.metrics-grid{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:620px){.pro-overview>.metrics-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:360px){.pro-overview>.metrics-grid{grid-template-columns:minmax(0,1fr)}}@media(prefers-reduced-motion:reduce){.pro-overview-details summary svg{transition:none}}
+
+/* Phase 1: compact current-month summary and opt-in detail groups. */
+.pro-overview{gap:clamp(10px,1.1vw,18px);padding-bottom:84px}
+.pro-overview .pro-welcome{padding:clamp(12px,1.5vw,20px);gap:10px}
+.pro-overview .pro-welcome h1{font-size:clamp(21px,2.4vw,33px);margin:4px 0}
+.pro-current-scope h2{font-size:16px;margin:0 0 4px}
+.pro-current-scope p{font-size:12px;line-height:1.4}
+.pro-overview .pro-current-metrics{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.pro-current-metrics .pro-profit-cost{grid-column:auto}
+.pro-current-metrics .pro-profit-card{padding:clamp(11px,1.5vw,20px);gap:6px}
+.pro-current-metrics .pro-profit-card strong{font-size:clamp(19px,2vw,30px);font-variant-numeric:tabular-nums}
+.pro-current-metrics .pro-profit-card svg{flex-shrink:0}
+.pro-current-metrics .pro-profit-card>span{line-height:1.3}
+.pro-overview .pro-date-summary{padding:12px;gap:8px}
+.pro-detail-group{border:1px solid var(--line);background:var(--panel);padding:0}
+.pro-detail-group>summary{border:0;min-height:48px;padding:12px 14px}
+.pro-detail-group[open]>summary{border-bottom:1px solid var(--line);border-radius:10px 10px 0 0}
+.pro-detail-group>div:not(.panel),.pro-detail-group>.pro-bank,.pro-detail-group>.pro-product-performance,.pro-detail-group>.pro-expense-analysis{margin:10px;min-width:0}
+.pro-detail-content{display:grid;gap:12px;min-width:0}
+.pro-detail-content>*{margin:0;min-width:0}
+.pro-detail-content .metrics-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:8px}
+.pro-overview .pro-previous-only{grid-template-columns:minmax(0,1fr)}
+.pro-overview .pro-graph-scroll:focus-visible{outline:2px solid #ef6970;outline-offset:2px}
+@media(max-width:1000px){.pro-overview .pro-current-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.pro-overview .pro-welcome .eyebrow{font-size:10px}.pro-overview .pro-welcome .muted{font-size:12px}.pro-overview .pro-action-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.pro-overview .pro-action-row>button{min-height:44px;white-space:normal;font-size:12px;padding:8px}.pro-overview .pro-action-row>button:last-child{grid-column:1/-1;min-height:40px}.pro-overview .pro-current-metrics{gap:8px}.pro-current-metrics .pro-profit-card>span{font-size:12px}.pro-current-metrics .pro-profit-card strong{font-size:clamp(16px,4.8vw,24px)}.pro-current-metrics .pro-profit-card small{font-size:10px}.pro-current-metrics .pro-growth-indicator{margin:0}.pro-current-metrics .pro-growth-indicator b{font-size:11px}.pro-overview .pro-date-summary>div{padding:2px 5px}.pro-overview .pro-date-summary .pro-date-label{padding-bottom:8px}.pro-overview .pro-date-summary strong{font-size:19px}.pro-detail-group>summary{min-height:54px}}
+@media(max-width:345px){.pro-overview .pro-current-metrics{grid-template-columns:minmax(0,1fr)}}
