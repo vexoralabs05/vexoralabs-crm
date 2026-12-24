@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   Activity, ArrowUpRight, Box, BriefcaseBusiness,
@@ -104,6 +104,9 @@ function App() {
   const [editingProduct, setEditingProduct] = useState<Product | null>(null)
   const [loading, setLoading] = useState(false)
   const [search, setSearch] = useState('')
+  const payrollSeen=useRef('')
+  const [payrollRevision,setPayrollRevision]=useState(0)
+  const [payrollWarning,setPayrollWarning]=useState(false)
 
   const loadProfile = useCallback(async (userId: string) => {
     const { data, error } = await supabase.from('profiles').select('display_name,role,is_active').eq('id', userId).maybeSingle()
@@ -184,8 +187,10 @@ function App() {
   const signOut = async () => { await supabase.auth.signOut(); setSession(null); setProfile(null); setAdminPermissions({}) }
 
   const isCEO = profile?.role === 'CEO' && CEO_EMAILS.includes((session?.user.email ?? '').toLowerCase())
+  useEffect(()=>{if(!isCEO||!session)return;const key=session.user.id+'-'+businessDate.slice(0,7);if(payrollSeen.current===key)return;payrollSeen.current=key;void supabase.functions.invoke('manage-admin',{body:{action:'sync_payroll'}}).then(({data,error})=>{if(error||data?.error){setPayrollWarning(true);return}setPayrollWarning(false);if(Number(data?.created)>0){setPayrollRevision(x=>x+1);void loadWorkspace()}}).catch(()=>setPayrollWarning(true))},[isCEO,session?.user.id,businessDate.slice(0,7),loadWorkspace])
   const visibleNavigation = navigation.filter(item => {
     if (isCEO) return true
+    if (item.label==='Activity Log') return false
     const moduleName = SECTION_MODULE[item.label]
     return Boolean(moduleName && adminPermissions[moduleName]?.view === true)
   })
@@ -216,19 +221,20 @@ function App() {
     <main className="main-area">
       <header className="topbar"><div className="top-left"><button className="icon-btn mobile-menu" aria-label="Open navigation" aria-expanded={mobileNav} onClick={() => setMobileNav(true)}><Menu size={20}/></button><div className="crumb">Workspace <span>/</span> {section}</div><div className="business-date-chip"><CalendarDays size={15}/><span>{new Date(businessDate+'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})}</span></div></div><div className="top-actions"><div className="live-status"><i/> LIVE DATA</div>{(isCEO || adminPermissions.vpn_subscriptions?.view===true) && <RenewalAlerts businessDate={businessDate} dismissalKey={session.user.id} compact onOpen={()=>{setSection('VPN Subscriptions');setMobileNav(false)}}/>}{(() => { const photo = (session?.user.email ?? '').toLowerCase() === 'shenolperera5@gmail.com' ? '/shenol.jpg' : (session?.user.email ?? '').toLowerCase() === 'thenulvidusitha10@gmail.com' ? '/thenul.jpg' : ''; return photo ? <img className="top-avatar top-avatar-photo" src={photo} alt={profile.display_name}/> : <div className="top-avatar">{profile.display_name.slice(0,1).toUpperCase()}</div> })()}</div></header>
       <div className="page-content">
-        {section === 'Overview' && (isCEO?<OwnerOverview today={businessDate} name={profile.display_name} customers={customers} subscriptions={subscriptions} onNewSale={()=>{setOpenSale(true);setSection('Sales & Orders')}} onNewExpense={()=>{setOpenExpense(true);setSection('Expenses')}} onAnalytics={()=>setSection('Analytics')} onFinance={()=>setSection('Finance')}/>:<Dashboard revenue={revenue} expenses={expenses} customers={customers} subscriptions={subscriptions} salesCount={salesCount} loading={loading} month={businessDate.slice(0,7)} onRefresh={loadWorkspace}/>) }
+        {isCEO&&payrollWarning&&<div className="panel"><p className="muted">Monthly salary sync needs attention. <button className="secondary-btn compact" onClick={()=>{setPayrollWarning(false);setSection('Admin Management')}}>Open Admin Management</button></p></div>}
+        {section === 'Overview' && (isCEO?<OwnerOverview key={'overview-'+payrollRevision} today={businessDate} name={profile.display_name} customers={customers} subscriptions={subscriptions} onNewSale={()=>{setOpenSale(true);setSection('Sales & Orders')}} onNewExpense={()=>{setOpenExpense(true);setSection('Expenses')}} onAnalytics={()=>setSection('Analytics')} onFinance={()=>setSection('Finance')}/>:<Dashboard revenue={revenue} expenses={expenses} customers={customers} subscriptions={subscriptions} salesCount={salesCount} loading={loading} month={businessDate.slice(0,7)} onRefresh={loadWorkspace}/>) }
         {section === 'Products' && <section className="content-section"><div className="page-heading"><div><p className="eyebrow">CATALOGUE MANAGEMENT</p><h1>Products</h1><p className="muted">Manage your services, packages and selling prices.</p></div>{canCreateProduct && <button className="primary-btn" onClick={() => { setEditingProduct(null); setShowProduct(true) }}><Plus size={17}/> Add product</button>}</div><div className="toolbar"><div className="search-box"><Search size={16}/><input placeholder="Search products…" value={search} onChange={e => setSearch(e.target.value)}/></div><span className="muted small-text">{products.length} products</span></div><div className="table-card"><table><thead><tr><th>PRODUCT</th><th>DIVISION</th><th>COST</th><th>SELLING PRICES</th><th>STATUS</th>{canUpdateProduct && <th>ACTIONS</th>}</tr></thead><tbody>{filteredProducts.map(product => <tr key={product.id}><td><div className="product-name"><div className="table-icon"><Box size={16}/></div><div><b>{product.name}</b><small>{product.sku}</small></div></div></td><td><span className="pill">{product.division}</span></td><td>{product.unit_cost == null ? <span className="muted">Not set</span> : money(Number(product.unit_cost))}</td><td><div className="price-chips">{prices.filter(price => price.product_id === product.id).map(price => <span key={price.id}>{price.label}: <b>{money(Number(price.amount))}</b></span>)}</div></td><td><span className={`status-pill ${product.is_active ? 'status-active' : 'status-muted'}`}>{product.is_active ? 'Active' : 'Inactive'}</span></td>{canUpdateProduct && <td><div className="row-actions"><button className="secondary-btn compact" onClick={() => { setEditingProduct(product); setShowProduct(true) }}>Edit</button><button className="secondary-btn compact" onClick={async () => { await supabase.from('products').update({is_active:!product.is_active}).eq('id',product.id); void loadWorkspace() }}>{product.is_active ? 'Archive' : 'Restore'}</button></div></td>}</tr>)}</tbody></table>{filteredProducts.length === 0 && <div className="empty-state">No products found.</div>}</div></section>}
         {section === 'Sales & Orders' && <SalesView isSuperAdmin={isCEO} initialOpen={openSale} canImportVpn={isCEO || adminPermissions.vpn_subscriptions?.create === true} canCreate={isCEO || adminPermissions.sales_orders?.create === true} onSaved={loadWorkspace}/>}
         {section === 'Customers' && <CustomersView/>}
         {section === 'Canva Customers' && <CanvaCustomersView/>}
         {section === 'VPN Subscriptions' && <VpnImportView businessDate={businessDate} canImport={isCEO || adminPermissions.vpn_subscriptions?.create === true}/>}
-        {section === 'Finance' && <FinanceView businessDate={businessDate}/>}
+        {section === 'Finance' && <FinanceView key={'finance-'+payrollRevision} businessDate={businessDate}/>}
         {section === 'Expenses' && <ExpensesView isSuperAdmin={isCEO} initialOpen={openExpense} canCreate={isCEO || adminPermissions.expenses?.create === true} onSaved={loadWorkspace}/>}
         {section === 'Analytics' && <AnalyticsView/>}
         {section === 'Growth' && (isCEO || adminPermissions.finance?.view === true) && <section className="content-section finance-workspace"><div className="page-heading"><div><p className="eyebrow">BUSINESS PERFORMANCE</p><h1>Growth</h1><p className="muted">Track your whole business, month by month, and explore a future run-rate estimate.</p></div></div><FinanceGrowthTrend businessDate={businessDate}/></section>}
-        {section === 'Activity Log' && <ActivityLogView/>}
+        {section === 'Activity Log' && isCEO && <ActivityLogView/>}
         {section === 'Settings' && isCEO && <SettingsView/>}
-        {section === 'Admin Management' && isCEO && <AdminManagementView/>}
+        {section === 'Admin Management' && isCEO && <AdminManagementView onExpenses={()=>setSection('Expenses')} onActivity={()=>setSection('Activity Log')}/>}
       </div>
     </main>
     {showProduct && (canCreateProduct || canUpdateProduct) && <ProductModal product={editingProduct} existingPrices={prices.filter(p => p.product_id === editingProduct?.id)} onClose={() => setShowProduct(false)} onSaved={() => { setShowProduct(false); setEditingProduct(null); void loadWorkspace() }}/>}
