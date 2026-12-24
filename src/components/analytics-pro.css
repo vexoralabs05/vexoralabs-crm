@@ -1,0 +1,30 @@
+/* Analytics-only responsive dashboard refinements */
+.analytics-pro .analytics-period{padding:clamp(14px,2vw,22px);margin-bottom:16px}
+.analytics-pro .analytics-preset-row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.analytics-pro .analytics-preset-row button{flex:0 1 auto;min-height:40px}
+.analytics-pro .analytics-selected{border-color:#e2555b;color:#ffb0b4;background:rgba(226,85,91,.11)}
+.analytics-pro .analytics-period .analytics-filter{margin:0;padding:0;box-shadow:none}
+.analytics-pro .analytics-filter input{min-height:40px;font-size:13px}
+.analytics-pro .analytics-filter label{font-size:12px;min-width:0}
+.analytics-pro .analytics-metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:12px;margin-block:16px}
+.analytics-pro .metric-card{min-width:0}
+.analytics-pro .metric-card>strong{font-size:clamp(20px,2vw,28px);overflow-wrap:anywhere}
+.analytics-pro .metric-card>small,.analytics-pro .metric-top{font-size:12px;line-height:1.5}
+.analytics-pro .analytics-explainer{padding:18px;margin-bottom:16px}
+.analytics-pro .analytics-explainer h2{font-size:16px;margin:0 0 10px}
+.analytics-pro .analytics-explainer p,.analytics-pro .analytics-scope-note{font-size:12px;line-height:1.6}
+.analytics-pro .analytics-grid{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
+.analytics-pro .analytics-grid>*{min-width:0}
+.analytics-pro .analytics-chart .chart-wrap{height:clamp(270px,27vw,380px);min-height:0}
+.analytics-pro .rank-info b,.analytics-pro .rank-value b,.analytics-pro .division-row b,.analytics-pro .growth-list-row b{font-size:12px;overflow-wrap:anywhere}
+.analytics-pro .rank-value small,.analytics-pro .division-row small,.analytics-pro .growth-list-row small,.analytics-pro .growth-footnote{font-size:11px;line-height:1.5}
+.analytics-pro .rank-value{max-width:45%;min-width:0}
+.analytics-pro .division-row>div{min-width:0;overflow-wrap:anywhere}
+.analytics-pro .growth-metric-top,.analytics-pro .growth-comparison,.analytics-pro .growth-insight-row,.analytics-pro .growth-period-labels{font-size:12px;line-height:1.5}
+.analytics-pro .growth-metric>strong{font-size:clamp(19px,2vw,27px);overflow-wrap:anywhere}
+.analytics-pro .growth-chart-wrap{height:clamp(260px,23vw,320px)}
+.analytics-pro .growth-comparison{flex-wrap:wrap}
+@media(max-width:1050px){.analytics-pro .analytics-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:720px){.analytics-pro .analytics-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.analytics-pro .metric-card>strong{font-size:18px}.analytics-pro .growth-metric-top,.analytics-pro .metric-top{font-size:11px}.analytics-pro .growth-comparison{font-size:10px}.analytics-pro .growth-metric>strong{font-size:18px}.analytics-pro .analytics-preset-row button{flex:1 1 42%}.analytics-pro .analytics-filter input{min-width:0}.analytics-pro .growth-analysis-grid,.analytics-pro .growth-bottom-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:360px){.analytics-pro .analytics-metrics,.analytics-pro .growth-metric-grid{grid-template-columns:minmax(0,1fr)}}
+.analytics-pro .analytics-monthly-history{margin-bottom:16px;min-width:0}.analytics-pro .analytics-history-scroll{max-width:100%;overflow-x:auto}.analytics-pro .analytics-history-scroll table{width:100%;min-width:700px;border-collapse:collapse}.analytics-pro .analytics-history-scroll th,.analytics-pro .analytics-history-scroll td{text-align:right;padding:12px;white-space:nowrap;font-size:12px;border-bottom:1px solid var(--border,#303039)}.analytics-pro .analytics-history-scroll th:first-child,.analytics-pro .analytics-history-scroll td:first-child{text-align:left}.analytics-pro .analytics-history-scroll td small{font-size:10px;color:var(--muted)}
