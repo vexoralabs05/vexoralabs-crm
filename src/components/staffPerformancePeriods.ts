@@ -18,3 +18,15 @@ export function dailyCoverage(from:string,to:string,first:string,today:string){
 export function dailyBucketTracked(day:string,first:string,today:string){
  return dayValid(day)&&dayValid(first)&&dayValid(today)&&day>=first&&day<=today
 }
+
+export type StaffRange={from:string;to:string}
+type SharedStaffScope={today:string;month:string;start:string;through:string}
+/** Shared scope stays live for Daily and default Monthly; explicit ranges remain pinned. */
+export function resolveStaffPeriod(scope:SharedStaffScope,mode:StaffMode,monthlyRange:StaffRange|null,customRange:StaffRange|null):StaffRange{
+ switch(mode){
+  case 'Today':return {from:scope.today,to:scope.today}
+  case 'Daily':return {from:scope.start,to:scope.through}
+  case 'Monthly':return monthlyRange??{from:scope.month,to:scope.month}
+  case 'Custom':return customRange??{from:scope.start,to:scope.through}
+ }
+}
