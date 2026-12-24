@@ -72,3 +72,5 @@
 .app-shell:has(.team-chat-notifier) .page-content{padding-bottom:max(92px,calc(85px + env(safe-area-inset-bottom,0px)))}
 .team-chat-composer{padding-right:74px}
 @media(max-width:760px){.team-chat-composer{padding-right:66px}.team-chat-thread{min-height:0}}
+
+.team-chat-online{color:#88e2b3!important;display:flex;align-items:center;gap:5px}.team-chat-online-dot{width:7px;height:7px;border-radius:50%;background:#54d898;flex:0 0 7px}.team-chat-notifier-presence{position:absolute;left:1px;bottom:1px;width:15px;height:15px;border:2px solid #091720;border-radius:50%;background:#7c909b}.team-chat-notifier-presence.online{background:#50d897;box-shadow:0 0 9px #50d89588}
