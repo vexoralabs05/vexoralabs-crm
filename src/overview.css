@@ -1,0 +1,26 @@
+/* Scoped owner overview; leave the rest of CRM's shared styles intact. */
+.pro-overview{min-width:0}
+.pro-welcome{display:flex;align-items:center;justify-content:space-between;gap:1.1rem;flex-wrap:wrap;padding:clamp(18px,2vw,28px);background:linear-gradient(115deg,rgba(227,41,50,.11),transparent 60%),#17171d}
+.pro-welcome h1{font-size:clamp(24px,3vw,38px);margin:7px 0 4px;line-height:1.15}
+.pro-action-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.pro-bank{padding:clamp(14px,2vw,24px)}
+.pro-bank .panel-heading{margin-bottom:16px;flex-wrap:wrap;gap:12px}
+.pro-bank .panel-heading h2{display:flex;gap:8px;align-items:center}
+.pro-bank-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
+.pro-bank-card{border:1px solid #363641;background:#1c1c23;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:9px;min-width:0}
+.pro-bank-primary{background:linear-gradient(135deg,rgba(227,41,50,.18),#1b1b23);border-color:#66383e}
+.pro-bank-card>span{font-size:13px;font-weight:600;color:#d7d7de}
+.pro-bank-card strong{font-size:clamp(19px,2vw,28px);line-height:1.15;overflow-wrap:anywhere}
+.pro-bank-card small{color:#a6a6b0;font-size:11px;line-height:1.5}
+.pro-balance-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:18px;border-top:1px solid #33333c;padding-top:18px}
+.pro-balance-form label{display:flex;flex-direction:column;gap:7px;min-width:0;font-size:13px;font-weight:600}
+.pro-balance-form label input{width:100%;min-width:0}
+.pro-balance-intro,.pro-balance-form>.form-actions{grid-column:1/-1}
+.pro-balance-intro p,.pro-note{line-height:1.55;font-size:12px;margin-top:12px}
+.pro-section-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:8px}
+.pro-overview .metrics-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+.pro-overview .quick-panel{display:block}
+.pro-overview .metric-card strong{overflow-wrap:anywhere;line-height:1.2}
+.pro-overview .quick-panel .pulse-row>svg:first-child{color:#d8555d}
+@media(max-width:600px){.pro-balance-form{grid-template-columns:minmax(0,1fr)}.pro-action-row{width:100%}.pro-action-row>button{flex:1;justify-content:center;white-space:nowrap}.pro-overview .metric-card strong{font-size:19px}.pro-bank-grid{grid-template-columns:1fr}.pro-bank .panel-heading button{width:100%}.pro-overview .metrics-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pro-overview .metric-card{padding:12px}.pro-overview .metric-top{font-size:11px;gap:5px}}
+@media(max-width:355px){.pro-overview .metrics-grid{grid-template-columns:1fr}}
