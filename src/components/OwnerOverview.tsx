@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { Activity, ArrowDownRight, ArrowUpRight, Banknote, CalendarDays, ChartNoAxesCombined, CreditCard, Landmark, Plus, Save, ShieldCheck, ShoppingBag, Users, Wallet, Wifi } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { supabase } from '../lib/supabase'
-import { monthEnd, parseBaseline, periodSummary, previousMonth, projectedFunds } from '../lib/overview-finance'
+import { inferredOpening, monthEnd, parseBaseline, periodSummary, previousMonth, projectedFunds } from '../lib/overview-finance'
 import type { Baseline, ExpenseTotal, FinanceEvent, OrderTotal, RefundTotal } from '../lib/overview-finance'
 import '../overview.css'
 type Page<T>={data:T[]|null;error:{message:string}|null}
@@ -43,9 +43,9 @@ export default function OwnerOverview({today,name,customers,subscriptions,onNewS
    const from=b.opening_date<previous?b.opening_date:previous
    const [orders,expenses,refunds,events]=await Promise.all([
     allRows<OrderTotal>((a,z)=>supabase.from('orders').select('order_date,total_amount,status').gte('order_date',from).lte('order_date',today).order('order_date').order('id').range(a,z)),
-    allRows<ExpenseTotal>((a,z)=>supabase.from('expenses').select('expense_date,amount,payment_status').gte('expense_date',from).lte('expense_date',today).order('expense_date').order('id').range(a,z)),
+    allRows<ExpenseTotal>((a,z)=>supabase.from('expenses').select('expense_date,amount,payment_status,transfer_fee').gte('expense_date',from).lte('expense_date',today).order('expense_date').order('id').range(a,z)),
     allRows<RefundTotal>((a,z)=>supabase.from('refunds').select('refund_date,amount,status').gte('refund_date',from).lte('refund_date',today).order('refund_date').order('id').range(a,z)),
-    allRows<FinanceEvent>((a,z)=>supabase.from('financial_transactions').select('occurred_on,event_type,amount').gte('occurred_on',from).lte('occurred_on',today).in('event_type',['PAYMENT_RECEIVED','EXPENSE_PAID','REFUND']).order('occurred_on').order('id').range(a,z))
+    allRows<FinanceEvent>((a,z)=>supabase.from('financial_transactions').select('occurred_on,event_type,amount,expense_transfer_fee').gte('occurred_on',from).lte('occurred_on',today).in('event_type',['PAYMENT_RECEIVED','EXPENSE_PAID','REFUND']).order('occurred_on').order('id').range(a,z))
    ])
    setData({orders,expenses,refunds,events});setReady(true)
   }catch(err){setReady(false);setError(err instanceof Error?err.message:'Unable to load business overview')}
@@ -65,6 +65,16 @@ export default function OwnerOverview({today,name,customers,subscriptions,onNewS
    if(r.error)throw new Error(r.error.message)
    setNotice('Balance details saved. No sales or expense records were changed.');setForm(false);await load()
   }catch(err){setError(err instanceof Error?err.message:'Could not save balances.')}
+  finally{setSaving(false)}
+ }
+ const calculateOpening=async()=>{
+  if(draft.bank_balance===null||!draft.opening_date||!draft.bank_as_of||draft.opening_date>draft.bank_as_of||draft.bank_as_of>today){setError('Enter the opening date and actual bank balance with an as-of date on or after the opening date.');return}
+  setSaving(true);setError('')
+  try{
+   const events=await allRows<FinanceEvent>((a,z)=>supabase.from('financial_transactions').select('occurred_on,event_type,amount,expense_transfer_fee').gte('occurred_on',draft.opening_date).lte('occurred_on',draft.bank_as_of).in('event_type',['PAYMENT_RECEIVED','EXPENSE_PAID','REFUND']).order('occurred_on').order('id').range(a,z))
+   const amount=inferredOpening(draft.bank_balance,events,draft.opening_date,draft.bank_as_of)
+   setDraft(x=>({...x,opening_amount:amount}));setNotice('Opening balance calculated using actual bank snapshot less recorded net cash (including each selected transfer fee). Review and save.')
+  }catch(err){setError(err instanceof Error?err.message:'Could not calculate opening balance.')}
   finally{setSaving(false)}
  }
  const current=useMemo(()=>periodSummary(data.orders,data.expenses,data.refunds,data.events,month+'-01',monthEnd(month)),[data,month])
@@ -100,7 +110,7 @@ export default function OwnerOverview({today,name,customers,subscriptions,onNewS
     <label>Bank balance as of<input type="date" value={draft.bank_as_of} max={today} onChange={e=>setDraft(v=>({...v,bank_as_of:e.target.value}))} required disabled={saving}/></label>
     <label>Actual bank balance (LKR)<input type="number" step="0.01" value={draft.bank_balance??''} onChange={e=>amountField('bank_balance',e.target.value)} placeholder="Optional" disabled={saving}/></label>
     <label>Profit from before opening date (optional)<input type="number" step="0.01" value={draft.prior_result??''} onChange={e=>amountField('prior_result',e.target.value)} placeholder="Only if known" disabled={saving}/></label>
-    <p className="muted">Prior profit is a separate historical figure, not your opening bank balance. Leave blank if you don't know it.</p>
+    <div><button type="button" className="secondary-btn" disabled={saving||draft.bank_balance===null} onClick={()=>void calculateOpening()}>Calculate opening balance</button><p className="muted pro-note">Uses actual bank balance less recorded net cash since opening date. Assumes all movements are recorded.</p></div><p className="muted">Prior profit is a separate historical figure, not your opening bank balance. Leave blank if you don't know it.</p>
     <div className="form-actions"><button type="button" className="secondary-btn" disabled={saving} onClick={()=>setForm(false)}>Cancel</button><button className="primary-btn" disabled={saving}><Save size={16}/> {saving?'Saving…':'Save balances'}</button></div>
    </form>}
    <p className="muted pro-note">This is a manual reconciliation of all recorded cash movements, not a live bank connection. Cash in hand, transfers and withdrawals not entered in CRM may cause differences.</p>
@@ -108,16 +118,16 @@ export default function OwnerOverview({today,name,customers,subscriptions,onNewS
   <div className="pro-section-heading"><div><h2>{monthLabel(month)} · performance</h2><p className="muted">Recorded business result, separate from available funds</p></div><button className="secondary-btn" onClick={onAnalytics}><ChartNoAxesCombined size={16}/> Growth & analytics</button></div>
   <div className="metrics-grid">
    {[{label:'Booked sales',val:shown(current.booked),sub:ready?current.count+' orders · '+change(current.booked,previous.booked):'Loading',icon:ShoppingBag,tone:'red'},
-   {label:'Accrued expenses',val:shown(current.accrued),sub:ready?money(current.pending)+' pending / partly paid obligations':'Loading',icon:Wallet,tone:'orange'},
+   {label:'Accrued expenses',val:shown(current.accrued),sub:ready?money(current.accruedFees)+' transfer fees included · '+money(current.pending)+' pending':'Loading',icon:Wallet,tone:'orange'},
    {label:'Recorded net result',val:shown(current.profit),sub:'Sales − completed refunds − recorded expenses',icon:ChartNoAxesCombined,tone:current.profit>=0?'green':'red'},
    {label:'Refunds',val:shown(current.refunds),sub:'Completed in reporting period',icon:ArrowDownRight,tone:'orange'},
    {label:'Cash received',val:shown(current.cashIn),sub:'Actual recorded payments',icon:ArrowDownRight,tone:'green'},
-   {label:'Cash paid',val:shown(current.cashOut),sub:'Paid expenses + refunds',icon:ArrowUpRight,tone:'orange'},
+   {label:'Cash paid',val:shown(current.cashOut),sub:ready?money(current.paidFees)+' transfer fees included':'Paid expenses + refunds',icon:ArrowUpRight,tone:'orange'},
    {label:'Net cash movement',val:shown(current.cashNet),sub:'Cash received less cash paid',icon:Banknote,tone:current.cashNet>=0?'green':'red'},
    {label:'Business result incl. earlier profit',val:ready&&historicProfit!==null?money(historicProfit):'Not set',sub:'Optional earlier profit + recorded result from opening date',icon:Activity,tone:'blue'}].map(x=><div className="metric-card" key={x.label}><div className="metric-top"><span>{x.label}</span><div className={'metric-icon '+x.tone}><x.icon size={18}/></div></div><strong>{x.val}</strong><small>{x.sub}</small></div>)}
   </div>
   <div className="dashboard-grid"><div className="panel chart-panel"><div className="panel-heading"><div><h2>Daily sales & costs</h2><p className="muted">{monthLabel(month)} · booked sales and accrued expenses</p></div><span className="pill">LKR</span></div><div className="chart-wrap"><ResponsiveContainer width="100%" height="100%"><BarChart data={ready?chart:[]} margin={{top:8,right:8,bottom:0,left:0}}><CartesianGrid stroke="#292932" vertical={false}/><XAxis dataKey="day" tick={{fill:'#9d9da7',fontSize:10}} axisLine={false} tickLine={false}/><YAxis tick={{fill:'#9d9da7',fontSize:10}} axisLine={false} tickLine={false}/><Tooltip formatter={x=>money(Number(x))} contentStyle={{background:'#18181e',border:'1px solid #363640',borderRadius:10}}/><Bar dataKey="Sales" fill="#e32932" radius={[3,3,0,0]}/><Bar dataKey="Expenses" fill="#e5a34d" radius={[3,3,0,0]}/></BarChart></ResponsiveContainer></div></div>
    <div className="panel quick-panel"><div className="panel-heading"><div><h2>Previous month</h2><p className="muted">{monthLabel(prevMonth)}</p></div><span className="pill">COMPARE</span></div><div className="pulse-row"><ShoppingBag size={17}/><div><b>{shown(previous.booked)}</b><small>Booked sales</small></div></div><div className="pulse-row"><Wallet size={17}/><div><b>{shown(previous.accrued)}</b><small>Accrued expenses</small></div></div><div className="pulse-row"><Activity size={17}/><div><b>{shown(previous.profit)}</b><small>Recorded net result</small></div></div><div className="pulse-row"><Users size={17}/><div><b>{customers} customers</b><small>Total customer records</small></div></div><div className="pulse-row"><Wifi size={17}/><div><b>{subscriptions} active</b><small>VPN subscription records</small></div></div><button className="secondary-btn" onClick={onFinance}>Open finance <ArrowUpRight size={14}/></button></div></div>
-  <div className="bottom-note"><ShieldCheck size={17}/><span>Recorded net result is provisional. It includes recorded expenses and refunds, not unrecorded costs or separate inventory accounting. Earlier bank balances are never treated as profit.</span></div>
+  <div className="bottom-note"><ShieldCheck size={17}/><span>Recorded net result includes the selected transfer fee (default LKR 25) per non-void expense and completed refunds. It excludes unrecorded costs and separate inventory accounting. Earlier bank balances are never treated as profit.</span></div>
  </section>
 }

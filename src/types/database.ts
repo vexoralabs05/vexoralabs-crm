@@ -124,6 +124,7 @@ export type Database = {
       }
       expenses: {
         Row: {
+          transfer_fee: number
           amount: number
           category: string
           created_at: string
@@ -143,6 +144,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          transfer_fee?: number
           amount: number
           category: string
           created_at?: string
@@ -161,6 +163,7 @@ export type Database = {
           vendor?: string | null
         }
         Update: {
+          transfer_fee?: number
           amount?: number
           category?: string
           created_at?: string
@@ -182,6 +185,7 @@ export type Database = {
       }
       financial_transactions: {
         Row: {
+          expense_transfer_fee: number | null
           actor_id: string | null
           amount: number
           created_at: string
@@ -197,6 +201,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          expense_transfer_fee?: number | null
           actor_id?: string | null
           amount: number
           created_at?: string
@@ -211,6 +216,7 @@ export type Database = {
           source_table: string
         }
         Update: {
+          expense_transfer_fee?: number | null
           actor_id?: string | null
           amount?: number
           created_at?: string
@@ -723,6 +729,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      create_expense_with_fee: {
+        Args: { p_expense_number: string; p_category: string; p_division: string; p_description: string; p_amount: number; p_expense_date: string; p_vendor: string; p_is_paid: boolean; p_transfer_fee: number }
+        Returns: string
+      }
+      edit_expense_with_fee: {
+        Args: { p_expense_id: string; p_expected_updated_at: string; p_description: string; p_amount: number; p_expense_date: string; p_category: string; p_division: string; p_vendor: string; p_payment_status: string; p_transfer_fee: number }
+        Returns: undefined
+      }
       edit_expense: {
         Args: {
           p_expense_id: string
