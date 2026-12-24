@@ -563,3 +563,26 @@ tbody tr:hover td{background:rgba(117,241,251,.035)}
   .topbar .live-status{max-width:43px}
   .topbar .top-left .business-date-chip{max-width:100%}
 }
+
+/* Accessible states and responsive record cards. */
+.workspace-status.workspace-loading i{background:#d7a84a;box-shadow:none}
+.workspace-status.workspace-unavailable i{background:#d7a84a;box-shadow:none}
+.workspace-data-warning{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px;border-color:#8b7351;color:#f1d6a6}
+.workspace-data-warning>span{min-width:0;flex:1}
+.main-area:focus{outline:none}
+.directory-pagination{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px;margin:12px 0;font-size:12px;color:var(--muted)}
+.customer-directory:focus-visible,.product-directory:focus-visible{outline:2px solid var(--focus-ring,#75f1fb);outline-offset:3px}
+@media(max-width:720px){
+ .customer-directory.table-card,.product-directory.table-card{overflow:visible;background:none;border:0;box-shadow:none;backdrop-filter:none}
+ .customer-directory.table-card::before,.product-directory.table-card::before{display:none;content:none}
+ .customer-directory.table-card table,.product-directory.table-card table{display:block;width:100%;min-width:0}
+ .customer-directory table tbody,.product-directory table tbody{display:grid;gap:12px;min-width:0}
+ .customer-directory table thead,.product-directory table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+ .customer-directory table tr,.product-directory table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:14px;background:var(--panel);border:1px solid var(--line);border-radius:13px}
+ .customer-directory.table-card td,.product-directory.table-card td{display:flex;flex-direction:column;gap:5px;padding:3px 0;border:none;min-width:0;overflow-wrap:anywhere}
+ .customer-directory td::before,.product-directory td::before{content:attr(data-label);font-size:11px;color:var(--muted);line-height:1.4}
+ .customer-directory td:first-child,.product-directory td:first-child,.customer-directory td:last-child,.product-directory td[data-label="Actions"],.product-directory td[data-label="Selling prices"]{grid-column:1/-1}
+ .customer-directory td .secondary-btn,.product-directory td .secondary-btn{min-height:44px}
+ .directory-pagination{gap:8px}
+}
+@media(max-width:350px){.customer-directory table tr,.product-directory table tr{grid-template-columns:minmax(0,1fr)}}
