@@ -28,3 +28,29 @@
 @media(max-width:720px){.analytics-pro .analytics-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.analytics-pro .metric-card>strong{font-size:18px}.analytics-pro .growth-metric-top,.analytics-pro .metric-top{font-size:11px}.analytics-pro .growth-comparison{font-size:10px}.analytics-pro .growth-metric>strong{font-size:18px}.analytics-pro .analytics-preset-row button{flex:1 1 42%}.analytics-pro .analytics-filter input{min-width:0}.analytics-pro .growth-analysis-grid,.analytics-pro .growth-bottom-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:360px){.analytics-pro .analytics-metrics,.analytics-pro .growth-metric-grid{grid-template-columns:minmax(0,1fr)}}
 .analytics-pro .analytics-monthly-history{margin-bottom:16px;min-width:0}.analytics-pro .analytics-history-scroll{max-width:100%;overflow-x:auto}.analytics-pro .analytics-history-scroll table{width:100%;min-width:700px;border-collapse:collapse}.analytics-pro .analytics-history-scroll th,.analytics-pro .analytics-history-scroll td{text-align:right;padding:12px;white-space:nowrap;font-size:12px;border-bottom:1px solid var(--border,#303039)}.analytics-pro .analytics-history-scroll th:first-child,.analytics-pro .analytics-history-scroll td:first-child{text-align:left}.analytics-pro .analytics-history-scroll td small{font-size:10px;color:var(--muted)}
+/* Chart share cards: external labels remain readable on small touchscreens */
+.analytics-pro .analytics-share-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:16px;align-items:start}
+.analytics-pro .analytics-share-panel{min-width:0;padding:clamp(14px,1.8vw,22px);height:100%}
+.analytics-pro .analytics-share-body{display:grid;grid-template-columns:minmax(120px,.9fr) minmax(0,1.1fr);gap:14px;align-items:center}
+.analytics-pro .analytics-donut-wrap{position:relative;aspect-ratio:1;min-width:0;width:100%;max-width:250px;margin:auto}
+.analytics-pro .analytics-donut-total{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;pointer-events:none;text-align:center;padding:25%;line-height:1.2}
+.analytics-pro .analytics-donut-total small{font-size:clamp(10px,.9vw,12px);color:var(--muted)}
+.analytics-pro .analytics-donut-total strong{font-size:clamp(12px,1.25vw,20px);overflow-wrap:anywhere}
+.analytics-pro .analytics-share-info{min-width:0}
+.analytics-pro .analytics-share-total{display:flex;flex-direction:column;gap:5px;margin:0 0 10px;font-size:12px;color:var(--muted);line-height:1.4}
+.analytics-pro .analytics-share-total strong{font-size:20px;color:var(--text,#f2f4fa);overflow-wrap:anywhere}
+.analytics-pro .analytics-share-legend{list-style:none;margin:0;padding:0}
+.analytics-pro .analytics-share-legend li{display:grid;grid-template-columns:10px minmax(0,1fr) max-content 43px;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--border,#303039);font-size:11px;line-height:1.5}
+.analytics-pro .analytics-share-legend li:last-child{border-bottom:0}
+.analytics-pro .analytics-share-dot{width:9px;height:9px;border-radius:3px;display:block}
+.analytics-pro .analytics-share-label{min-width:0;overflow-wrap:anywhere}
+.analytics-pro .analytics-share-amount{color:var(--text,#f2f4fa);text-align:right}
+.analytics-pro .analytics-share-legend b{text-align:right;color:#b9c6d6;font-weight:600}
+.analytics-pro .analytics-share-empty{min-height:230px;display:grid;justify-items:center;align-content:center;gap:12px;text-align:center;color:var(--muted);font-size:12px}
+.analytics-pro .analytics-empty-donut{width:100px;height:100px;border:17px solid #303744;border-radius:50%}
+.analytics-pro .analytics-share-note{font-size:11px;line-height:1.6;margin-top:10px}
+.analytics-pro .recharts-legend-wrapper{line-height:1.5}
+.analytics-pro .recharts-default-legend .recharts-legend-item{margin:0 8px 4px!important}
+@media(max-width:1350px){.analytics-pro .analytics-share-body{grid-template-columns:minmax(0,1fr)}.analytics-pro .analytics-donut-wrap{max-width:208px}.analytics-pro .analytics-donut-total strong{font-size:17px}.analytics-pro .analytics-share-legend li{font-size:12px}}
+@media(max-width:900px){.analytics-pro .analytics-share-grid{grid-template-columns:minmax(0,1fr)}.analytics-pro .analytics-share-body{grid-template-columns:minmax(120px,.8fr) minmax(0,1.2fr)}}
+@media(max-width:520px){.analytics-pro .analytics-share-body{grid-template-columns:minmax(0,1fr)}.analytics-pro .analytics-donut-wrap{max-width:205px}.analytics-pro .analytics-share-legend li{grid-template-columns:10px minmax(0,1fr) max-content 40px;gap:6px;font-size:11px}.analytics-pro .analytics-chart .chart-wrap{height:320px}.analytics-pro .growth-chart-wrap{height:290px}}
