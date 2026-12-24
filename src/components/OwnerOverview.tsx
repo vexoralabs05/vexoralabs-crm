@@ -25,7 +25,7 @@ const monthLabel=(s:string)=>new Date(s+'-01T00:00:00').toLocaleDateString('en',
 const dataKey='finance_baseline_v1'
 type Data={orders:OrderTotal[];expenses:ExpenseTotal[];refunds:RefundTotal[];events:FinanceEvent[]}
 const empty:Data={orders:[],expenses:[],refunds:[],events:[]}
-export default function OwnerOverview({today,name,customers,subscriptions,onNewSale,onNewExpense,onAnalytics,onFinance}:{today:string;name:string;customers:number|null;subscriptions:number|null;onNewSale:()=>void;onNewExpense:()=>void;onAnalytics:()=>void;onFinance:()=>void}){
+export default function OwnerOverview({today,name,customers,subscriptions,onNewSale,onNewExpense,onAnalytics,onFinance,refreshRevision=0}:{refreshRevision?:number;today:string;name:string;customers:number|null;subscriptions:number|null;onNewSale:()=>void;onNewExpense:()=>void;onAnalytics:()=>void;onFinance:()=>void}){
  const [month,setMonth]=useState(today.slice(0,7))
  const [chartRange,setChartRange]=useState<'week'|'month'>('week')
  const [baseline,setBaseline]=useState<Baseline>(()=>parseBaseline(null,today))
@@ -40,8 +40,8 @@ export default function OwnerOverview({today,name,customers,subscriptions,onNewS
  const [loadedReady,setReady]=useState(false)
  const [loadedKey,setLoadedKey]=useState(''),[loadedProductDate,setLoadedProductDate]=useState('')
  const requestVersion=useRef(0),productVersion=useRef(0)
- const ready=loadedReady&&loadedKey===month+'|'+today
- const productReady=productLoaded&&loadedProductDate===today
+ const ready=loadedReady&&loadedKey===month+'|'+today+'|'+refreshRevision
+ const productReady=productLoaded&&loadedProductDate===today+'|'+refreshRevision
  const [error,setError]=useState('')
  const [notice,setNotice]=useState('')
  const load=useCallback(async()=>{
@@ -59,13 +59,13 @@ export default function OwnerOverview({today,name,customers,subscriptions,onNewS
     allRows<FinanceEvent>((a,z)=>supabase.from('financial_transactions').select('occurred_on,event_type,amount,expense_transfer_fee').gte('occurred_on',from).lte('occurred_on',today).in('event_type',['PAYMENT_RECEIVED','EXPENSE_PAID','REFUND']).order('occurred_on').order('id').range(a,z))
    ])
    if(request!==requestVersion.current)return
-   setBaseline(b);setData({orders,expenses,refunds,events});setLoadedKey(month+'|'+today);setReady(true)
+   setBaseline(b);setData({orders,expenses,refunds,events});setLoadedKey(month+'|'+today+'|'+refreshRevision);setReady(true)
   }catch(err){if(request===requestVersion.current){setReady(false);setError(err instanceof Error?err.message:'Unable to load business overview')}}
   finally{if(request===requestVersion.current)setLoading(false)}
- },[month,today])
+ },[month,today,refreshRevision])
  useEffect(()=>{void load();return()=>{requestVersion.current++}},[load])
  const productPeriod=useMemo(()=>({start:today.slice(0,7)+'-01',end:addDays(today,1)}),[today])
- const loadProducts=useCallback(async()=>{const request=++productVersion.current;setProductReady(false);setProductError('');try{const result=await loadProductSales(productPeriod);if(request===productVersion.current){setProductData(result);setLoadedProductDate(today);setProductReady(true)}}catch(err){if(request===productVersion.current)setProductError(err instanceof Error?err.message:'Could not load product sales')}},[productPeriod,today])
+ const loadProducts=useCallback(async()=>{const request=++productVersion.current;setProductReady(false);setProductError('');try{const result=await loadProductSales(productPeriod);if(request===productVersion.current){setProductData(result);setLoadedProductDate(today+'|'+refreshRevision);setProductReady(true)}}catch(err){if(request===productVersion.current)setProductError(err instanceof Error?err.message:'Could not load product sales')}},[productPeriod,today,refreshRevision])
  useEffect(()=>{void loadProducts();return()=>{productVersion.current++}},[loadProducts])
  const save=async(e:FormEvent)=>{
   e.preventDefault();if(saving)return
