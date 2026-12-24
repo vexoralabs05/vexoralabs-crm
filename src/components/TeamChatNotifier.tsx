@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import './team-chat.css'
 export type ChatUnreadRow={thread_user_id:string|null;unread_count:number}
@@ -29,7 +30,10 @@ const chat=supabase as unknown as {
  rpc(name:'crm_chat_heartbeat',args?:Record<string,never>):PromiseLike<{data:unknown;error:{message:string}|null}>
 }
 export function requestChatUnread(userId:string){window.dispatchEvent(new CustomEvent(REFRESH,{detail:{userId}}))}
-export default function TeamChatNotifier({userId,onOpen}:{userId:string;onOpen:()=>void}){
+type ChatToast={id:string;senderId:string;name:string;body:string;threadUserId:string|null;broadcast:boolean}
+export default function TeamChatNotifier({userId,onOpen}:{userId:string;onOpen:(threadUserId?:string|null)=>void}){
+ const [toast,setToast]=useState<ChatToast|null>(null)
+ useEffect(()=>{if(!toast)return;const timer=window.setTimeout(()=>setToast(current=>current?.id===toast.id?null:current),7000);return()=>window.clearTimeout(timer)},[toast?.id])
  const [state,setState]=useState<{userId:string;count:number;error:boolean;online:string[]|null}>({userId,count:0,error:false,online:null})
  useEffect(()=>{
   let alive=true,inFlight=false,again=false,rosterAt=0,heartbeatAt=0,unreadAt=0,connected=false
@@ -66,7 +70,7 @@ export default function TeamChatNotifier({userId,onOpen}:{userId:string;onOpen:(
       try{
        const {data,error}=await rosterPromise
        if(error)throw error
-       if(alive){const rows=data??[];cachedRoster={userId,rows,error:null};setState(prev=>({...prev,userId,online:rows.filter(r=>r.online).map(r=>r.display_name)}));publishRoster()}
+       if(alive){const rows=data??[];cachedRoster={userId,rows,error:null};setToast(current=>{if(!current)return current;const sender=rows.find(r=>r.user_id===current.senderId);return sender?{...current,name:sender.display_name}:current});setState(prev=>({...prev,userId,online:rows.filter(r=>r.online).map(r=>r.display_name)}));publishRoster()}
       }catch{if(alive){cachedRoster={userId,rows:null,error:'Unable to load the staff directory. Refresh to retry.'};setState(prev=>({...prev,online:null}));publishRoster()}}
     }
    }finally{inFlight=false;if(again){again=false;void load(true)}}
@@ -93,7 +97,17 @@ export default function TeamChatNotifier({userId,onOpen}:{userId:string;onOpen:(
    seen.add(id);if(seen.size>500){const first=seen.values().next().value;if(first!==undefined)seen.delete(first)}
    const threadUserId=recipient===null?null:sender===userId?recipient:sender
    window.dispatchEvent(new CustomEvent<ChatMessageDetail>(CHAT_MESSAGE_EVENT,{detail:{userId,threadUserId}}))
-   if(sender!==userId&&typeof row.created_at==='string'&&Date.parse(row.created_at)>=startedAt)nativeAlert(id)
+   if(sender!==userId&&typeof row.created_at==='string'&&Date.parse(row.created_at)>=startedAt){
+     // RLS and the recipient check above protect the body; previews remain only in the active CRM UI.
+     if(!document.hidden){
+       const member=cachedRoster?.rows?.find(r=>r.user_id===sender)
+       const body=typeof row.body==='string'?row.body.replace(/\s+/g,' ').trim():'New message'
+       const preview=body.length>140?body.slice(0,137)+'…':body
+       setToast({id,senderId:sender,name:member?.display_name??'Team member',body:preview,threadUserId:recipient===null?null:sender,broadcast:recipient===null})
+       if(!member)rosterAt=0
+     }
+     nativeAlert(id)
+   }
    if(!document.hidden)void load(true)
   }).subscribe(status=>{
    if(!alive)return
@@ -111,7 +125,7 @@ export default function TeamChatNotifier({userId,onOpen}:{userId:string;onOpen:(
  const count=state.userId===userId?state.count:0
  const online=state.userId===userId?state.online:null
  const label=(state.userId===userId&&state.error?'Open team chat. Unread count unavailable.':count?'Open team chat, '+count+' unread messages':'Open team chat')+(online===null?'':online.length?', '+online.length+' team members online: '+online.join(', '):', no other team members online')
- return <button type="button" className="team-chat-notifier" onClick={onOpen} title={label} aria-label={label}>
+ return <><button type="button" className="team-chat-notifier" onClick={()=>onOpen()} title={label} aria-label={label}>
   <img src="/vex.jpg" alt="" aria-hidden="true"/>{online!==null&&<span className={'team-chat-notifier-presence'+(online.length>0?' online':'')} aria-hidden="true"/>}{count>0&&<span className="team-chat-notifier-count" aria-hidden="true">{count>99?'99+':count}</span>}
- </button>
+ </button>{toast&&<aside className="team-chat-toast" role="status" aria-live="polite"><button type="button" className="team-chat-toast-open" onClick={()=>{onOpen(toast.threadUserId);setToast(null)}} aria-label={'Open '+toast.name+' message'}><img src="/vex.jpg" alt=""/><span><small>{toast.broadcast?'Team broadcast':'New private message'}</small><b>{toast.name}</b><span className="team-chat-toast-preview">{toast.body}</span></span></button><button type="button" className="team-chat-toast-close" aria-label="Dismiss notification" onClick={()=>setToast(null)}><X size={16}/></button></aside>}</>
 }
