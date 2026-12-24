@@ -4,9 +4,9 @@ import { Download, Plus, Search, Users } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import type { Tables } from '../types/database'
 import { downloadXlsx } from '../lib/export-xlsx'
-import { requireAuditCEO, auditProfiles, auditLogs, attributeCustomers } from '../lib/audit-attribution'
+import { requireAuditCEO, customerAttributions } from '../lib/audit-attribution'
 
-type Customer = Pick<Tables<'customers'>,'id'|'name'|'phone'|'email'|'customer_code'|'created_at'|'created_by'|'updated_at'>
+type Customer = Pick<Tables<'customers'>,'id'|'name'|'phone'|'email'|'customer_code'|'created_at'>
 const code = () => 'CUS-' + crypto.randomUUID().slice(0,8).toUpperCase()
 
 export default function CustomersView({showAttribution=false}:{showAttribution?:boolean}) {
@@ -23,7 +23,7 @@ export default function CustomersView({showAttribution=false}:{showAttribution?:
   const [error,setError] = useState('')
   const load = async () => {
     setLoading(true);setError('');const out:Customer[]=[]
-    try{for(let start=0;;start+=500){const {data,error}=await supabase.from('customers').select('id,name,phone,email,customer_code,created_at,created_by,updated_at').order('created_at',{ascending:false}).order('id').range(start,start+499);if(error)throw new Error(error.message);out.push(...(data??[]));if(!data||data.length<500)break}setCustomers(out);if(showAttribution){try{await requireAuditCEO();const [logs,profiles]=await Promise.all([auditLogs(true),auditProfiles()]);setAttribution(attributeCustomers(out,logs,profiles));setAuditError('')}catch{setAttribution({});setAuditError('Attribution history unavailable. No names have been inferred.')}}}catch(e){setError(e instanceof Error?e.message:'Unable to load customer data')}finally{setLoading(false)}
+    try{for(let start=0;;start+=500){const {data,error}=await supabase.from('customers').select('id,name,phone,email,customer_code,created_at').order('created_at',{ascending:false}).order('id').range(start,start+499);if(error)throw new Error(error.message);out.push(...(data??[]));if(!data||data.length<500)break}setCustomers(out);if(showAttribution){try{await requireAuditCEO();setAttribution(await customerAttributions(out.map(c=>c.id)));setAuditError('')}catch{setAttribution({});setAuditError('Attribution history unavailable. No names have been inferred.')}}}catch(e){setError(e instanceof Error?e.message:'Unable to load customer data')}finally{setLoading(false)}
   }
   useEffect(()=>{ setAttribution({});setAuditError('');void load() },[showAttribution])
   const save = async (e:FormEvent) => {
