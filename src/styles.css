@@ -608,3 +608,6 @@ tbody tr:hover td{background:rgba(117,241,251,.035)}
  .renewal-tab{min-height:44px}.vpn-import-disclosure .vpn-grid{min-width:0;gap:12px}
 }
 @media(max-width:350px){.mobile-record-table.table-card tr{grid-template-columns:minmax(0,1fr)}}
+
+/* Shared Colombo reporting calendar */
+.business-period-picker{display:flex;align-items:end;flex-wrap:wrap;gap:10px 14px;width:100%;min-width:0}.business-period-picker>label{display:flex;flex-direction:column;gap:6px;min-width:0;font-size:.8rem}.business-period-picker>label input{min-width:0;max-width:100%;width:172px}.business-period-picker .business-period-buttons{display:flex;gap:8px;flex-wrap:wrap;min-width:0}.business-period-picker>small{flex-basis:100%;line-height:1.4}.business-period-picker button[aria-pressed=true]{border-color:var(--accent,#00d8ee);background:rgba(0,216,238,.09)}@media(max-width:480px){.business-period-picker>label,.business-period-picker>label input{width:100%}.business-period-picker .business-period-buttons{width:100%}.business-period-picker button{flex:1 1 120px;white-space:normal}}

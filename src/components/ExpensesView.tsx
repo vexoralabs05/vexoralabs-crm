@@ -1,9 +1,10 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import type { FormEvent } from 'react'
-import { CalendarDays, Pencil, Plus, Wallet } from 'lucide-react'
+import { Pencil, Plus, Wallet } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import type { Tables } from '../types/database'
 import {allPages} from '../lib/paging'
+import {useBusinessPeriod,BusinessPeriodPicker} from './BusinessPeriod'
 import { EXPENSE_TRANSFER_FEE } from '../lib/overview-finance'
 
 type Expense = Tables<'expenses'>
@@ -17,7 +18,7 @@ export default function ExpensesView({isSuperAdmin,canCreate,onSaved,initialOpen
  const [products,setProducts]=useState<Pick<Tables<'products'>,'id'|'name'|'division'|'is_active'>[]>([])
  const [productId,setProductId]=useState('')
  const [productError,setProductError]=useState('')
- const [month,setMonth]=useState(today().slice(0,7))
+ const report=useBusinessPeriod(),month=report.month
  const [open,setOpen]=useState(initialOpen&&canCreate)
  const [editing,setEditing]=useState<Expense|null>(null)
  const [description,setDescription]=useState('')
@@ -31,7 +32,9 @@ export default function ExpensesView({isSuperAdmin,canCreate,onSaved,initialOpen
  const [busy,setBusy]=useState(false)
  const [error,setError]=useState('')
  const [notice,setNotice]=useState('')
- const [loading,setLoading]=useState(true)
+ const [loadingRaw,setLoading]=useState(true),[loadedMonth,setLoadedMonth]=useState('')
+ const loading=loadingRaw||(!error&&loadedMonth!==month)
+ const activeMonth=useRef(month);activeMonth.current=month
  const [search,setSearch]=useState(''),[filterStatus,setFilterStatus]=useState('ALL'),[page,setPage]=useState(1)
  const filtered=rows.filter(x=>(filterStatus==='ALL'||x.payment_status===filterStatus)&&[x.description,x.expense_number,x.vendor,x.category,x.division,products.find(p=>p.id===x.product_id)?.name].join(' ').toLowerCase().includes(search.trim().toLowerCase()))
  const maxPage=Math.max(1,Math.ceil(filtered.length/50)),currentPage=Math.min(page,maxPage),pageRows=filtered.slice((currentPage-1)*50,currentPage*50)
@@ -40,15 +43,13 @@ export default function ExpensesView({isSuperAdmin,canCreate,onSaved,initialOpen
  const load=useCallback(async()=>{
   if(!month)return
   const token=++request.current;setLoading(true);setRows([]);setError('')
-  const [year,n]=month.split('-').map(Number)
-  const from=new Date(Date.UTC(year,n-1,1)).toISOString().slice(0,10)
-  const to=new Date(Date.UTC(year,n,1)).toISOString().slice(0,10)
+  const from=report.start,to=report.nextMonth
   try{
    const data=await allPages<Expense>((a,b)=>supabase.from('expenses').select('*').gte('expense_date',from).lt('expense_date',to).order('expense_date',{ascending:false}).order('id').range(a,b))
-   if(token===request.current)setRows(data)
+   if(token===request.current&&activeMonth.current===month){setRows(data);setLoadedMonth(month)}
   }catch(err){if(token===request.current)setError(err instanceof Error?err.message:'Expenses could not be loaded.')}
   finally{if(token===request.current)setLoading(false)}
- },[month])
+ },[report.start,report.nextMonth])
  useEffect(()=>{void load();return()=>{request.current++}},[load])
  useEffect(()=>{let active=true;void(async()=>{try{const all:typeof products=[];for(let n=0;;n+=500){const {data,error}=await supabase.from('products').select('id,name,division,is_active').order('name').order('id').range(n,n+499);if(error)throw error;all.push(...(data??[]));if(!data||data.length<500)break}if(active)setProducts(all)}catch{if(active)setProductError('Product list unavailable. Existing product link is retained unless you clear it.')}})();return()=>{active=false}},[])
  const begin=(x:Expense|null)=>{
@@ -74,14 +75,14 @@ export default function ExpensesView({isSuperAdmin,canCreate,onSaved,initialOpen
    if(result.error)throw new Error(result.error.message)
    setNotice(editing?'Expense updated successfully.':'Expense added successfully.')
    setOpen(false);setEditing(null);window.dispatchEvent(new Event('vexora:clear-dirty'))
-   if(date.slice(0,7)!==month)setMonth(date.slice(0,7));else await load()
+   if(date.slice(0,7)!==activeMonth.current)setNotice((editing?'Expense updated':'Expense added')+' in '+date.slice(0,7)+'. Reporting month kept unchanged.');else if(activeMonth.current===month)await load()
    await onSaved()
   }catch(err){setError(err instanceof Error?err.message:'Unable to save expense. Try again.')}
   finally{setBusy(false)}
  }
  return <section className="content-section">
   <div className="page-heading"><div><p className="eyebrow">COST CONTROL</p><h1>Expenses</h1><p className="muted">Track server, software, marketing and operating costs.</p></div>{canCreate&&<button className="primary-btn" disabled={busy} onClick={()=>begin(null)}><Plus size={16}/> Add expense</button>}</div>
-  <div className="analytics-filter panel month-toolbar"><label><CalendarDays size={14}/> Reporting month<input type="month" value={month} disabled={busy} onChange={e=>{if(e.target.value&&(!open||window.confirm('Discard the current expense draft and change reporting month?'))){setMonth(e.target.value);setPage(1);setFilterStatus('ALL');close();setNotice('')}}}/></label><span className="muted">{loading?'Loading…':rows.length+' expenses in '+month}</span></div>
+  <div className="analytics-filter panel month-toolbar"><BusinessPeriodPicker disabled={busy} onSelect={m=>{if(!open||window.confirm('Discard the current expense draft and change reporting month?')){report.selectMonth(m);setPage(1);setFilterStatus('ALL');close();setNotice('')}}}/><span className="muted">{loading?'Loading…':rows.length+' expenses in '+month} · by expense date, full calendar month (including future-dated entries)</span></div>
   {notice&&<p className="muted" role="status">{notice}</p>}{error&&!open&&<p className="error-text" role="alert">{error}</p>}
   {open&&<form className="panel inline-form" onSubmit={save}>
    <div style={{gridColumn:'1 / -1'}}><h2>{editing?'Edit expense':'Add expense'}</h2>{editing&&<p className="muted">{editing.expense_number} · Updates the existing record and financial totals.</p>}</div>
