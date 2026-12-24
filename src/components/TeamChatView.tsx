@@ -27,6 +27,7 @@ export default function TeamChatView({userId}:{userId:string}){
   const [roster,setRoster]=useState<Staff[]>([])
   const [rosterReady,setRosterReady]=useState(false)
   const [unreads,setUnreads]=useState<ChatUnreadRow[]>([])
+  const [unreadReady,setUnreadReady]=useState(false)
   const [rosterError,setRosterError]=useState('')
   const [search,setSearch]=useState('')
   const [thread,setThread]=useState<Thread>(undefined)
@@ -38,7 +39,7 @@ export default function TeamChatView({userId}:{userId:string}){
   const [draft,setDraft]=useState('')
   const [sending,setSending]=useState(false)
   const listRef=useRef<HTMLDivElement>(null)
-  const stickBottom=useRef(true), markHigh=useRef(0), reading=useRef(false)
+  const stickBottom=useRef(true), markedVisible=useRef(new Set<number>()), reading=useRef(false)
   const generation=useRef(0), requestMore=useRef(false), sendingRef=useRef(false)
   const selectedRef=useRef<Thread>(undefined)
   const historyRef=useRef(history)
@@ -49,7 +50,7 @@ export default function TeamChatView({userId}:{userId:string}){
     const receive=(event:Event)=>{
       const detail=(event as CustomEvent<ChatUnreadDetail>).detail
       if(detail?.userId!==userId)return
-      setUnreads(detail.rows)
+      setUnreads(detail.rows);setUnreadReady(true)
       setSavedFormer(previous=>[...new Set([...previous,...detail.rows.filter(x=>x.thread_user_id!==null).map(x=>x.thread_user_id as string)])])
     }
     const receiveRoster=(event:Event)=>{
@@ -67,7 +68,7 @@ export default function TeamChatView({userId}:{userId:string}){
   const pick=(id:Thread)=>{
     if(id===selectedRef.current)return
     generation.current+=1;selectedRef.current=id;requestMore.current=false;setOlderBusy(false)
-    markHigh.current=0;reading.current=false;stickBottom.current=true;pageRestore.current=null
+    markedVisible.current=new Set();reading.current=false;stickBottom.current=true;pageRestore.current=null
     const empty={thread:id,rows:[],more:false};historyRef.current=empty;setHistory(empty)
     setThread(id);setMessageError('');setDraft('');setBusy(id!==undefined)
   }
@@ -77,24 +78,26 @@ export default function TeamChatView({userId}:{userId:string}){
     const bounds=el.getBoundingClientRect()
     if(bounds.height===0||bounds.bottom<=0||bounds.top>=window.innerHeight)return
     let through=0
+    const visibleIds:number[]=[]
     for(const msg of el.querySelectorAll<HTMLElement>('[data-incoming-id]')){
       const rect=msg.getBoundingClientRect()
-      if(rect.top<Math.min(bounds.bottom,window.innerHeight)&&rect.bottom>Math.max(bounds.top,0))through=Math.max(through,Number(msg.dataset.incomingId))
+      if(rect.top<Math.min(bounds.bottom,window.innerHeight)&&rect.bottom>Math.max(bounds.top,0)){const value=Number(msg.dataset.incomingId);if(value>0){visibleIds.push(value);through=Math.max(through,value)}}
     }
-    if(!through||through<=markHigh.current)return
+    if(!through||visibleIds.every(value=>markedVisible.current.has(value)))return
     const gen=generation.current;reading.current=true
     try{
       const {error}=await chat.rpc('crm_chat_mark_read',{p_thread_user_id:id,p_through_id:through})
-      if(!error&&gen===generation.current){markHigh.current=through;requestChatUnread(userId)}
+      if(!error&&gen===generation.current){visibleIds.forEach(value=>markedVisible.current.add(value));requestChatUnread(userId)}
     }catch{/* Keep unread; the next visible refresh retries. */}
     finally{if(gen===generation.current)reading.current=false}
   },[userId])
   useEffect(()=>{
     if(thread===undefined)return
-    let alive=true,inFlight=false
+    let alive=true,inFlight=false,queued=false
     const gen=generation.current
     const load=async()=>{
-      if(!alive||inFlight||document.hidden||requestMore.current)return
+      if(!alive||document.hidden||requestMore.current)return
+      if(inFlight){queued=true;return}
       inFlight=true
       try{
         const {data,error}=await chat.rpc('crm_chat_history',{p_thread_user_id:thread,p_before_id:null,p_limit:PAGE})
@@ -105,7 +108,7 @@ export default function TeamChatView({userId}:{userId:string}){
         const next={thread,rows:mergeMessages(prev.rows,rows),more:prev.rows.length>PAGE?prev.more:rows.length===PAGE}
         historyRef.current=next;setHistory(next);setMessageError('')
       }catch(e){if(alive&&gen===generation.current)setMessageError(errorText(e))}
-      finally{inFlight=false;if(alive&&gen===generation.current)setBusy(false)}
+      finally{inFlight=false;if(alive&&gen===generation.current){setBusy(false);if(queued){queued=false;void load()}}}
     }
     loadLatestRef.current=load
     const wake=()=>{if(!document.hidden){void load();void markVisible()}}
@@ -172,7 +175,7 @@ export default function TeamChatView({userId}:{userId:string}){
         {(!searchText||'team broadcast'.includes(searchText))&&row(null,'Team broadcast',unreadCount(null),'Everyone on the active team')}
         <p className="team-chat-list-label">DIRECT MESSAGES</p>
         {!rosterReady&&!rosterError&&<p className="muted">Loading team…</p>}
-        {activeRows.map(x=>row(x.user_id,x.display_name,unreads.length?unreadCount(x.user_id):Number(x.unread_count),presence(x),x.online))}
+        {activeRows.map(x=>row(x.user_id,x.display_name,unreadReady?unreadCount(x.user_id):Number(x.unread_count),presence(x),x.online))}
         {formerRows.map((id,i)=>row(id,'Former staff '+(i+1),unreadCount(id),'Read-only history'))}
         {rosterReady&&activeRows.length===0&&formerRows.length===0&&<p className="muted team-chat-empty-list">No matching team members.</p>}
       </aside>
