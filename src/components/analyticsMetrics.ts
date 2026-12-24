@@ -117,6 +117,11 @@ export function summarize(data:AnalyticsData,period:Period) {
     returning,averageOrder:orders.length?sales/orders.length:0,
     ipOrders:new Set(items.filter(x=>x.item_name.includes('[LK IP Included]')).map(x=>x.order_id)).size}
 }
+export function hasFinancialRecords(data:AnalyticsData,period:Period){
+  return data.orders.some(x=>validOrder(x)&&within(x.order_date,period))||data.expenses.some(x=>validExpense(x)&&within(x.expense_date,period))||
+    data.payments.some(x=>x.status==='RECEIVED'&&within(x.payment_date,period))||
+    data.refunds.some(x=>x.status==='COMPLETED'&&within(x.refund_date,period))||data.costPayments.some(x=>within(x.occurred_on,period))
+}
 export function monthlySeries(data:AnalyticsData,period:Period) {
   const months=[]
   const cursor=new Date(period.start.slice(0,7)+'-01T00:00:00Z')
@@ -124,8 +129,10 @@ export function monthlySeries(data:AnalyticsData,period:Period) {
     const from=cursor.toISOString().slice(0,10)
     cursor.setUTCMonth(cursor.getUTCMonth()+1)
     const to=cursor.toISOString().slice(0,10)
-    const s=summarize(data,{start:from<period.start?period.start:from,end:to>period.end?period.end:to})
-    months.push({month:from.slice(0,7),label:new Date(from+'T00:00:00Z').toLocaleDateString('en',{month:'short',year:'2-digit',timeZone:'UTC'}),
+    const partial={start:from<period.start?period.start:from,end:to>period.end?period.end:to}
+    const s=summarize(data,partial)
+    const recorded=hasFinancialRecords(data,partial)
+    months.push({recorded,month:from.slice(0,7),label:new Date(from+'T00:00:00Z').toLocaleDateString('en',{month:'short',year:'2-digit',timeZone:'UTC'}),
       sales:s.sales,refunds:s.refunds,accrued:s.accrued,accruedBase:s.accruedBase,accruedFees:s.accruedFees,paid:s.paid,paidBase:s.paidBase,paidFees:s.paidFees,cash:s.cash,netCash:s.netCash,result:s.recordedResult,customers:s.customers})
   }
   return months

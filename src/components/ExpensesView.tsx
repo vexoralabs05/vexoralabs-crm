@@ -1,8 +1,9 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import type { FormEvent } from 'react'
 import { CalendarDays, Pencil, Plus, Wallet } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import type { Tables } from '../types/database'
+import {allPages} from '../lib/paging'
 import { EXPENSE_TRANSFER_FEE } from '../lib/overview-finance'
 
 type Expense = Tables<'expenses'>
@@ -31,18 +32,21 @@ export default function ExpensesView({isSuperAdmin,canCreate,onSaved,initialOpen
  const [error,setError]=useState('')
  const [notice,setNotice]=useState('')
  const [loading,setLoading]=useState(false)
+ const request=useRef(0)
  const historic=!!editing&&!['PAID','UNPAID'].includes(editing.payment_status)
  const load=useCallback(async()=>{
   if(!month)return
-  setLoading(true)
+  const token=++request.current;setLoading(true);setRows([]);setError('')
   const [year,n]=month.split('-').map(Number)
   const from=new Date(Date.UTC(year,n-1,1)).toISOString().slice(0,10)
   const to=new Date(Date.UTC(year,n,1)).toISOString().slice(0,10)
-  const {data,error}=await supabase.from('expenses').select('*').gte('expense_date',from).lt('expense_date',to).order('expense_date',{ascending:false}).limit(500)
-  if(!error)setRows(data??[]);else setError(error.message)
-  setLoading(false)
+  try{
+   const data=await allPages<Expense>((a,b)=>supabase.from('expenses').select('*').gte('expense_date',from).lt('expense_date',to).order('expense_date',{ascending:false}).order('id').range(a,b))
+   if(token===request.current)setRows(data)
+  }catch(err){if(token===request.current)setError(err instanceof Error?err.message:'Expenses could not be loaded.')}
+  finally{if(token===request.current)setLoading(false)}
  },[month])
- useEffect(()=>{void load()},[load])
+ useEffect(()=>{void load();return()=>{request.current++}},[load])
  useEffect(()=>{let active=true;void(async()=>{try{const all:typeof products=[];for(let n=0;;n+=500){const {data,error}=await supabase.from('products').select('id,name,division,is_active').order('name').order('id').range(n,n+499);if(error)throw error;all.push(...(data??[]));if(!data||data.length<500)break}if(active)setProducts(all)}catch{if(active)setProductError('Product list unavailable. Existing product link is retained unless you clear it.')}})();return()=>{active=false}},[])
  const begin=(x:Expense|null)=>{
   if(busy|| (x?!isSuperAdmin:!canCreate))return
@@ -51,7 +55,7 @@ export default function ExpensesView({isSuperAdmin,canCreate,onSaved,initialOpen
   setVendor(x?.vendor??'');setStatus(x?.payment_status??'PAID');setFee(x?.transfer_fee??EXPENSE_TRANSFER_FEE);setError('');setNotice('');setOpen(true)
   window.scrollTo({top:0,behavior:'smooth'})
  }
- const close=()=>{setOpen(false);setEditing(null);setError('')}
+ const close=()=>{setOpen(false);setEditing(null);setError('');window.dispatchEvent(new Event('vexora:clear-dirty'))}
  const save=async(e:FormEvent)=>{
   e.preventDefault()
   if(busy||(editing?!isSuperAdmin:!canCreate))return
@@ -64,7 +68,7 @@ export default function ExpensesView({isSuperAdmin,canCreate,onSaved,initialOpen
     : await supabase.rpc('create_expense_with_product',{p_expense_number:expenseCode(),p_category:category,p_division:division,p_description:description.trim(),p_amount:n,p_expense_date:date,p_vendor:vendor.trim(),p_is_paid:status==='PAID',p_transfer_fee:fee,p_product_id:productId||null})
    if(result.error)throw new Error(result.error.message)
    setNotice(editing?'Expense updated successfully.':'Expense added successfully.')
-   setOpen(false);setEditing(null)
+   setOpen(false);setEditing(null);window.dispatchEvent(new Event('vexora:clear-dirty'))
    if(date.slice(0,7)!==month)setMonth(date.slice(0,7));else await load()
    await onSaved()
   }catch(err){setError(err instanceof Error?err.message:'Unable to save expense. Try again.')}
