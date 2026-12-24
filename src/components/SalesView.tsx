@@ -7,7 +7,7 @@ import './SalesView.css'
 import {allPages,linkedPages} from '../lib/paging'
 import VpnSaleForm from './VpnSaleForm'
 
-type Customer=Pick<Tables<'customers'>,'id'|'name'|'phone'|'email'>;type Product=Tables<'products'>;type Price=Tables<'product_prices'>;type Order=Tables<'orders'>;type Item=Tables<'order_items'>;type Payment=Tables<'payments'>;type Refund=Tables<'refunds'>
+type Customer=Pick<Tables<'customers'>,'id'|'name'|'phone'|'email'>;type Product=Pick<Tables<'products'>,'id'|'name'|'sku'|'division'|'is_active'>;type Price=Tables<'product_prices'>;type Order=Tables<'orders'>;type Item=Pick<Tables<'order_items'>,'id'|'order_id'|'product_id'|'price_id'|'item_name'|'quantity'|'unit_price'>;type Payment=Tables<'payments'>;type Refund=Tables<'refunds'>
 const money=(n:number)=>new Intl.NumberFormat('en-LK',{style:'currency',currency:'LKR',maximumFractionDigits:2,minimumFractionDigits:0}).format(n)
 const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Colombo'})
 const code=()=> 'VX-'+crypto.randomUUID().slice(0,8).toUpperCase()
@@ -26,11 +26,11 @@ export default function SalesView({isSuperAdmin=false,initialOpen=false,canCreat
  const draftOrderCode=useRef('')
  const load=async(targetMonth=month)=>{const currentRequest=++requestVersion.current;setLoading(true);const bnd=bounds(targetMonth);S([]);try{const [o,p,r]=await Promise.all([
    allPages<Order>((a,b)=>supabase.from('orders').select('*').gte('order_date',bnd.from).lt('order_date',bnd.to).order('order_date',{ascending:false}).order('created_at',{ascending:false}).order('id').range(a,b)),
-   allPages<Product>((a,b)=>supabase.from('products').select('*').eq('is_active',true).order('name').order('id').range(a,b)),
+   allPages<Product>((a,b)=>supabase.from('products').select('id,name,sku,division,is_active').eq('is_active',true).order('name').order('id').range(a,b)),
    allPages<Price>((a,b)=>supabase.from('product_prices').select('*').eq('is_active',true).order('amount').order('id').range(a,b))])
   const ids=o.map(x=>x.id),customers=o.flatMap(x=>x.customer_id?[x.customer_id]:[])
   const [i,clients,m,f]=await Promise.all([
-   linkedPages<Item>(ids,(keys,a,b)=>supabase.from('order_items').select('*').in('order_id',keys).order('id').range(a,b)),
+   linkedPages<Item>(ids,(keys,a,b)=>supabase.from('order_items').select('id,order_id,product_id,price_id,item_name,quantity,unit_price').in('order_id',keys).order('id').range(a,b)),
    linkedPages<Customer>(customers,(keys,a,b)=>supabase.from('customers').select('id,name,phone,email').in('id',keys).order('id').range(a,b)),
    canViewFinance?linkedPages<Payment>(ids,(keys,a,b)=>supabase.from('payments').select('*').in('order_id',keys).eq('status','RECEIVED').order('id').range(a,b)):Promise.resolve([]),
    canViewFinance?linkedPages<Refund>(ids,(keys,a,b)=>supabase.from('refunds').select('*').in('order_id',keys).eq('status','COMPLETED').order('id').range(a,b)):Promise.resolve([])])
@@ -67,7 +67,8 @@ export default function SalesView({isSuperAdmin=false,initialOpen=false,canCreat
   if(editing&&!customerId)throw Error('This sale has no linked customer record. It cannot be edited safely.')
   if(product.division==='DIGITAL'&&/CANVA/i.test(product.name+' '+product.sku)){const mail=editing?existingCustomer?.email||'':email.trim();if(!mail)throw Error('Canva sales require the customer email address.')}
   const itemName=product.name+' · '+(isCanva?'Lifetime':selected.label)+(lkIp&&product.division==='VPN'?' [LK IP Included]':'')
-  const payload=[{product_id:product.id,price_id:selected.id,item_name:itemName,sku_snapshot:product.sku,division:product.division,quantity:Number(qty),unit_price:price,unit_cost:product.unit_cost}]
+  const payload:Array<{product_id:string;price_id:string;item_name:string;sku_snapshot:string;division:string;quantity:number;unit_price:number;unit_cost?:number|null}>=[{product_id:product.id,price_id:selected.id,item_name:itemName,sku_snapshot:product.sku,division:product.division,quantity:Number(qty),unit_price:price}]
+  if(editing){const original=items.find(x=>x.order_id===editing.id);if(!original)throw Error('Original sale item unavailable. Reload before editing.');const same=original.product_id===product.id;const rpc=supabase as unknown as {rpc(name:string,args:Record<string,string[]>):PromiseLike<{data:{id:string;unit_cost:number|null}[]|null;error:{message:string}|null}>};const {data,error}=await rpc.rpc(same?'crm_order_item_costs':'crm_catalog_costs',same?{p_item_ids:[original.id]}:{p_product_ids:[product.id]});if(error)throw Error(error.message);const snapshot=data?.find(r=>r.id===(same?original.id:product.id));if(!snapshot)throw Error('Cost snapshot unavailable. Reload before editing.');payload[0].unit_cost=snapshot.unit_cost}
   if(!saleDate||!Number.isInteger(Number(qty))||Number(qty)<=0||!Number.isFinite(price)||price<0||!Number.isFinite(Number(discount))||Number(discount)<0||Number(discount)>subtotal)throw Error('Check sale date, quantity, price and discount.')
   const paymentAmount=Number(receivedValue||0)
   if(!Number.isFinite(paymentAmount)||paymentAmount<0||paymentAmount>total)throw Error('Amount received must be between zero and the sale total.')

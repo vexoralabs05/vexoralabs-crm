@@ -140,15 +140,14 @@ export default function AdminManagementView({onExpenses,onActivity}:{onExpenses?
   }
 
   const permissionEditor = (value: PermissionMap, target: 'new' | 'edit', userId?: string) => (
-    <div className="permission-editor">
+    <div className="permission-editor" role="group" aria-label="Module permissions">
       <div className="permission-head"><span>MODULE</span>{ACTIONS.map(action => <span key={action}>{action.toUpperCase()}</span>)}</div>
       {MODULES.map(module => <div className="permission-row" key={module.key}>
         <b>{module.label}</b>
         {ACTIONS.map(action => {
           const locked = module.key==='activity_logs' || (module.key === 'sales_orders' && (action === 'update' || action === 'delete')) || (['dashboard', 'analytics', 'activity_logs'].includes(module.key) && action !== 'view')
-          return <label className="permission-check" key={action} title={locked ? 'Sale editing and deletion remain CEO-only' : module.label + ' ' + action}>
-            <input type="checkbox" disabled={locked} checked={module.key!=='activity_logs'&&Boolean(value[module.key]?.[action])} onChange={e => togglePermission(module.key, action, e.target.checked, target)} />
-            <span />
+          return <label className={'permission-check'+(locked?' permission-locked':'')} key={action} title={locked?'This action is restricted to Super Admin or unavailable for this module':module.label+' '+action}>
+            <input type="checkbox" aria-label={module.label+' '+action} disabled={locked||saving} checked={module.key!=='activity_logs'&&Boolean(value[module.key]?.[action])} onChange={e=>togglePermission(module.key,action,e.target.checked,target)}/><span className="permission-action-label" aria-hidden="true">{action}</span>
           </label>
         })}
       </div>)}
@@ -161,12 +160,12 @@ export default function AdminManagementView({onExpenses,onActivity}:{onExpenses?
   const salaryTotal=admins.filter(a=>a.is_active).reduce((sum,a)=>sum+(a.salary_next!==undefined?(a.salary_next?.amount??0):(a.salary_current?.amount??0)),0)
 
   return <section className="content-section staff-workspace">
-    <div className="page-heading"><div><p className="eyebrow">ACCESS CONTROL</p><h1>Admin Management</h1><p className="muted">Manage employees, monthly salary and access with Super Admin controls.</p></div><div className="staff-actions"><button className="secondary-btn" onClick={() => void loadAdmins()} disabled={loading}><RefreshCw size={15}/>Refresh</button><button className="primary-btn" onClick={()=>setShowCreate(x=>!x)}><UserPlus size={16}/>{showCreate?'Close form':'Add employee'}</button></div></div>
-    {error && <p className="error-text">{error}</p>}{success && <p className="success-text">{success}</p>}
+    <div className="page-heading"><div><p className="eyebrow">ACCESS CONTROL</p><h1>Admin Management</h1><p className="muted">Manage employees, monthly salary and access with Super Admin controls.</p></div><div className="staff-actions"><button className="secondary-btn" onClick={() => void loadAdmins()} disabled={loading}><RefreshCw size={15}/>Refresh</button><button className="primary-btn" disabled={saving} onClick={()=>{if(showCreate&&(name||email||password||confirmPassword||salary)&&!window.confirm('Discard the employee draft?'))return;setShowCreate(x=>!x)}}><UserPlus size={16}/>{showCreate?'Close form':'Add employee'}</button></div></div>
+    {error && <p className="error-text" role="alert">{error}</p>}{success && <p className="success-text" role="status">{success}</p>}
     <div className="metrics-grid">
-      <div className="metric-card"><div className="metric-top"><span>Total administrators</span><div className="metric-icon blue"><Users size={18}/></div></div><strong>{admins.length}</strong><small>CEO accounts are protected separately</small></div>
-      <div className="metric-card"><div className="metric-top"><span>Active administrators</span><div className="metric-icon green"><ShieldCheck size={18}/></div></div><strong>{activeCount}</strong><small>Accounts currently enabled</small></div>
-      <div className="metric-card"><div className="metric-top"><span>Scheduled monthly salaries</span><div className="metric-icon orange"><Wallet size={18}/></div></div><strong>{money(salaryTotal)}</strong><small>Next month’s assigned base salaries · not yet paid</small></div>
+      <div className="metric-card"><div className="metric-top"><span>Total administrators</span><div className="metric-icon blue"><Users size={18}/></div></div><strong>{loading||error?'—':admins.length}</strong><small>CEO accounts are protected separately</small></div>
+      <div className="metric-card"><div className="metric-top"><span>Active administrators</span><div className="metric-icon green"><ShieldCheck size={18}/></div></div><strong>{loading||error?'—':activeCount}</strong><small>Accounts currently enabled</small></div>
+      <div className="metric-card"><div className="metric-top"><span>Scheduled monthly salaries</span><div className="metric-icon orange"><Wallet size={18}/></div></div><strong>{loading||error?'—':money(salaryTotal)}</strong><small>Next month’s assigned base salaries · not yet paid</small></div>
     </div>
     <div className="panel staff-payroll-note"><div><b>Monthly payroll</b><p className="muted">Salary is optional. Unpaid salary expenses are created once per assigned month by the scheduled payroll job or manual sync, including eligible missed months. No funds are transferred. Changes after a month is recorded apply next month. Deactivation pauses future salary while preserving existing and previously due records.</p></div><div className="staff-actions"><button className="secondary-btn" disabled={saving||loading} onClick={()=>void syncNow()}><RefreshCw size={15}/> Sync salary expenses</button>{onExpenses&&<button className="secondary-btn" onClick={onExpenses}>Open expenses</button>}{onActivity&&<button className="secondary-btn" onClick={onActivity}>Employee activity log</button>}</div></div>
     {showCreate&&<div className="panel settings-panel admin-create-panel">

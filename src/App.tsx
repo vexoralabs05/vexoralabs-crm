@@ -13,6 +13,7 @@ import type { Tables } from './types/database'
 import RenewalAlerts from './components/RenewalAlerts'
 import { EXPENSE_TRANSFER_FEE } from './lib/overview-finance'
 import TeamChatNotifier from './components/TeamChatNotifier'
+import {getMfaChallenge,MfaChallenge} from './components/OwnerMfa'
 import './admin-management.css'
 
 const CustomersView = lazy(() => import('./components/CustomersView'))
@@ -105,6 +106,8 @@ function App(){
  const [verified,setVerified]=useState<VerifiedWorkspace|null>(null)
  const [checking,setChecking]=useState(true)
  const [authError,setAuthError]=useState('')
+ const [mfa,setMfa]=useState<{uid:string;factors:Awaited<ReturnType<typeof getMfaChallenge>>}|null>(null)
+ const recheck=useRef<()=>void>(()=>{})
  const generation=useRef(0),activeUid=useRef<string|null>(null),signingOut=useRef(false)
  useEffect(()=>{
   let alive=true,sawEvent=false
@@ -112,7 +115,7 @@ function App(){
    if(!alive||(next&&signingOut.current))return
    const uid=next?.user.id??null,version=++generation.current,changed=uid!==activeUid.current
    activeUid.current=uid
-   if(changed||!next)setVerified(null)
+   if(changed||!next){setVerified(null);setMfa(null)}
    if(!next){setChecking(false);return}
    if(changed)setChecking(true)
    setAuthError('')
@@ -120,6 +123,10 @@ function App(){
    queueMicrotask(async()=>{
     if(!current())return
     try{
+     const factors=await getMfaChallenge()
+     if(!current())return
+     if(factors.length){setVerified(null);setMfa({uid:next.user.id,factors});setChecking(false);return}
+     setMfa(null)
      const {data,error}=await supabase.from('profiles').select('display_name,role,is_active').eq('id',next.user.id).maybeSingle()
      if(!current())return
      if(error)throw error
@@ -146,6 +153,7 @@ function App(){
     }catch(error){if(current()){setVerified(null);setChecking(false);setAuthError(error instanceof Error?error.message:'Unable to verify workspace access')}}
    })
   }
+  recheck.current=()=>{void supabase.auth.getSession().then(({data,error})=>{if(alive&&!error)apply(data.session)})}
   const {data:listener}=supabase.auth.onAuthStateChange((_event,next)=>{sawEvent=true;apply(next)})
   void supabase.auth.getSession().then(({data,error})=>{if(!alive||sawEvent)return;if(error){setChecking(false);setAuthError(error.message);return}apply(data.session)}).catch(()=>{if(alive&&!sawEvent){setChecking(false);setAuthError('Unable to check your session. Please sign in again.')}})
   return()=>{alive=false;generation.current+=1;activeUid.current=null;listener.subscription.unsubscribe()}
@@ -156,11 +164,12 @@ function App(){
   return error?.message??null
  }
  const signOut=async()=>{
-  signingOut.current=true;generation.current+=1;activeUid.current=null;setVerified(null);setChecking(true)
+  signingOut.current=true;generation.current+=1;activeUid.current=null;setVerified(null);setMfa(null);setChecking(true)
   try{const {error}=await supabase.auth.signOut();if(error)throw error;setAuthError('')}
   catch{setAuthError('Sign-out could not be confirmed by the server. Workspace access is locked here; sign in again to continue.')}
   finally{setChecking(false)}
  }
+ if(mfa&&mfa.uid===activeUid.current)return <MfaChallenge key={mfa.uid} factors={mfa.factors} onVerified={()=>recheck.current()} onSignOut={signOut}/>
  if(checking&&!verified)return <div className="boot-screen"><img className="brand-logo" src="/vex.jpg" alt="VEXORA LABS"/><span role="status">Verifying secure workspace…</span></div>
  if(!verified||verified.session.user.id!==activeUid.current)return <><Login onLogin={signIn}/>{authError&&<div className="toast-error" role="alert">{authError}<button aria-label="Dismiss error" onClick={()=>setAuthError('')}><X size={14}/></button></div>}</>
  return <Workspace key={verified.session.user.id+'|'+verified.profile.role+'|'+JSON.stringify(verified.permissions)} session={verified.session} profile={verified.profile} adminPermissions={verified.permissions} onSignOut={signOut}/>
@@ -257,6 +266,18 @@ function Workspace({session,profile,adminPermissions,onSignOut}:{session:Session
     rows.push(...(data??[]));if((data??[]).length<500)return rows
    }
   }
+  const loadCatalog=async():Promise<Product[]>=>{
+   const rows=await paginate<Omit<Product,'unit_cost'>>((a,b)=>supabase.from('products').select('id,sku,name,division,category,description,track_stock,stock_quantity,is_active,created_by,created_at,updated_at').order('created_at',{ascending:false}).order('id').range(a,b))
+   const costs=new Map<string,number|null>()
+   for(let offset=0;offset<rows.length;offset+=100){
+    if(!valid())throw new Error('Stale workspace request')
+    const {data,error}=await supabase.rpc('crm_catalog_costs',{p_product_ids:rows.slice(offset,offset+100).map(p=>p.id)})
+    if(error)throw error
+    for(const row of data??[])costs.set(row.id,row.unit_cost)
+   }
+   if(rows.some(p=>!costs.has(p.id)))throw new Error('Catalog changed while loading. Refresh to retry.')
+   return rows.map(p=>({...p,unit_cost:costs.get(p.id)??null}))
+  }
   type OrderMetric={total_amount:number;status:string}
   type ExpenseMetric={amount:number;payment_status:string;transfer_fee:number|null}
   const count=async(query:PromiseLike<{count:number|null;error:{message:string}|null}>)=>{const result=await query;if(result.error)throw result.error;return result.count??0}
@@ -265,7 +286,7 @@ function Workspace({session,profile,adminPermissions,onSignOut}:{session:Session
    !isCEO&&allowed('expenses')?paginate<ExpenseMetric>((a,b)=>supabase.from('expenses').select('amount,payment_status,transfer_fee').gte('expense_date',from).lt('expense_date',to).order('id').range(a,b)):Promise.resolve(null),
    allowed('customers')?count(supabase.from('customers').select('id',{count:'exact',head:true})):Promise.resolve(null),
    allowed('vpn_subscriptions')?count(supabase.from('subscriptions').select('id',{count:'exact',head:true}).eq('status','ACTIVE').gte('expiry_date',businessDate).lte('start_date',businessDate)):Promise.resolve(null),
-   allowed('products')?paginate<Product>((a,b)=>supabase.from('products').select('*').order('created_at',{ascending:false}).order('id').range(a,b)):Promise.resolve(null),
+   allowed('products')?loadCatalog():Promise.resolve(null),
    allowed('products')?paginate<Price>((a,b)=>supabase.from('product_prices').select('*').eq('is_active',true).order('amount').order('id').range(a,b)):Promise.resolve(null)
   ] as const)
   if(!valid())return
@@ -296,7 +317,7 @@ function Workspace({session,profile,adminPermissions,onSignOut}:{session:Session
   if(!canUpdateProduct||productActionBusy)return
   if(!window.confirm(product.is_active?'Archive '+product.name+'? It will no longer be available for new sales.':'Restore '+product.name+' to the catalogue?'))return
   setProductActionBusy(product.id);setProductNotice('')
-  try{const {error}=await supabase.from('products').update({is_active:!product.is_active}).eq('id',product.id).select('id').single();if(error)throw error;if(!mounted.current)return;setProductNotice(product.is_active?'Product archived.':'Product restored.');await loadWorkspace()}
+  try{const {error}=await (supabase as any).rpc('crm_set_product_status',{p_product_id:product.id,p_expected_updated_at:product.updated_at,p_is_active:!product.is_active});if(error)throw error;if(!mounted.current)return;setProductNotice(product.is_active?'Product archived.':'Product restored.');await loadWorkspace()}
   catch{if(mounted.current)setProductNotice('Product change could not be saved. Refresh and try again.')}
   finally{if(mounted.current)setProductActionBusy(null)}
  }

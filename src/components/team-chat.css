@@ -83,3 +83,5 @@
 
 .team-chat-jump.secondary-btn{flex:none;align-self:center;margin:6px 12px;max-width:calc(100% - 24px);min-height:42px;color:#acf3f9;border-color:#337984}
 @media(max-width:760px){.team-chat-layout.thread-selected{height:clamp(220px,calc(100dvh - 130px),740px);min-height:0}.team-chat-composer textarea{scroll-margin-bottom:80px}}
+
+@media(max-width:760px){.team-chat-layout.thread-selected{height:auto;min-height:0}.team-chat-thread{min-width:0}.team-chat-layout.thread-selected .team-chat-messages{flex:0 1 auto;min-height:180px;height:clamp(180px,calc(100dvh - 265px),54dvh);max-height:none;overflow-y:auto}.team-chat-layout.thread-selected:has(.team-chat-composer textarea:focus) .team-chat-messages{min-height:100px;height:clamp(100px,calc(100dvh - 255px),43dvh)}.team-chat-composer{position:relative;min-width:0}.team-chat-composer textarea{scroll-margin-bottom:calc(76px + env(safe-area-inset-bottom,0px))}.team-chat-char-count{line-height:1.4;overflow-wrap:anywhere}.team-chat-send.primary-btn{flex-shrink:0}}
