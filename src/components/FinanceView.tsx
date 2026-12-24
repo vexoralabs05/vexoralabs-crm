@@ -3,10 +3,9 @@ import { CalendarDays, ArrowDownRight, ArrowUpRight, CircleDollarSign, RefreshCw
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts'
 import { supabase } from '../lib/supabase'
 import type { Tables } from '../types/database'
-import { monthEnd, previousMonth } from '../lib/overview-finance'
-import { businessDay } from './renewalDates'
 import { expenseFee,financeComposition,financeSummary,journalValue } from './finance-charts'
 import './finance-charts.css'
+import {useBusinessPeriod,BusinessPeriodPicker} from './BusinessPeriod'
 
 type Tx=Pick<Tables<'financial_transactions'>,'id'|'event_type'|'event_key'|'occurred_on'|'description'|'source_table'|'direction'|'amount'|'expense_transfer_fee'>
 const money=(n:number)=>new Intl.NumberFormat('en-LK',{style:'currency',currency:'LKR',maximumFractionDigits:2,minimumFractionDigits:0}).format(n)
@@ -22,17 +21,17 @@ function FinanceDonut({title,subtitle,inflow,base,fees,refunds,remainder,loading
  </>}
  </article>
 }
-export default function FinanceView({businessDate,refreshRevision=0}:{businessDate?:string;refreshRevision?:number}={}){
- const today=businessDay(businessDate),currentMonth=today.slice(0,7),priorMonth=previousMonth(currentMonth)
- const [selectedMonth,setSelectedMonth]=useState<string|null>(null),[asOfOverride,setAsOfOverride]=useState<string|null>(null)
- const month=selectedMonth??currentMonth
- const periodEnd=monthEnd(month)<today?monthEnd(month):today
+export default function FinanceView({refreshRevision=0}:{businessDate?:string;refreshRevision?:number}={}){
+ const report=useBusinessPeriod()
+ const [asOfOverride,setAsOfOverride]=useState<string|null>(null)
+ const month=report.month
+ const periodEnd=report.through
  const asOf=asOfOverride&&asOfOverride>=month+'-01'&&asOfOverride<=periodEnd?asOfOverride:periodEnd
  const [rows,setRows]=useState<Tx[]>([]),[error,setError]=useState(''),[loadingRaw,setLoading]=useState(true),[page,setPage]=useState(0),[refresh,setRefresh]=useState(0)
  const [loadedAt,setLoadedAt]=useState(''),[loadedPeriod,setLoadedPeriod]=useState('')
  const loading=loadingRaw||(!error&&loadedPeriod!==month+'|'+asOf+'|'+refreshRevision+'|'+refresh)
  const [query,setQuery]=useState(''),[eventFilter,setEventFilter]=useState('ALL')
- const selectMonth=(m:string)=>{if(m&&m<=currentMonth){setSelectedMonth(m===currentMonth?null:m);setAsOfOverride(null);setPage(0)}}
+ const selectMonth=(m:string)=>{report.selectMonth(m);setAsOfOverride(null);setPage(0)}
  useEffect(()=>{setQuery('');setEventFilter('ALL')},[month,asOf])
  useEffect(()=>{let active=true;setLoading(true);setError('');setPage(0);setRows([]);setLoadedAt('');void(async()=>{
   try{
@@ -54,8 +53,8 @@ export default function FinanceView({businessDate,refreshRevision=0}:{businessDa
  const show=(n:number)=>loading||error?'—':money(n)
  return <section className="content-section finance-workspace">
  <div className="page-heading"><div><p className="eyebrow">FINANCIAL CONTROL</p><h1>Finance</h1><p className="muted">Understand profit, revenue, spending and actual cash movement in one place.</p></div>{<button className="secondary-btn" disabled={loading} onClick={()=>setRefresh(x=>x+1)}><RefreshCw size={15}/> {loading?'Refreshing…':'Refresh'}</button>}</div>
- <div className="panel finance-period-panel"><div className="finance-period-tabs" aria-label="Reporting period"><button className={month===currentMonth?'selected':''} aria-pressed={month===currentMonth} onClick={()=>selectMonth(currentMonth)}><b>Current Month</b><small>{fmtMonth(currentMonth)}</small></button><button className={month===priorMonth?'selected':''} aria-pressed={month===priorMonth} onClick={()=>selectMonth(priorMonth)}><b>Previous Month Records</b><small>{fmtMonth(priorMonth)}</small></button></div>
- <div className="finance-date-controls"><label><CalendarDays size={14}/> Reporting month<input aria-label="Reporting month" type="month" value={month} max={currentMonth} onChange={e=>selectMonth(e.target.value)}/></label><label><CalendarDays size={14}/> Through date<input aria-label="Finance through date" type="date" value={asOf} min={month+'-01'} max={periodEnd} onChange={e=>{if(e.target.value>=month+'-01'&&e.target.value<=periodEnd)setAsOfOverride(e.target.value)}}/></label><div className="finance-asof-label"><b>{fmtMonth(month)} · through {fmtDay(asOf)}</b><small className="muted">{loading?'Loading…':rows.length+' journal events'}{loadedAt?' · refreshed '+loadedAt+' Colombo':''}</small></div></div></div>
+ <div className="panel finance-period-panel"><BusinessPeriodPicker onSelect={selectMonth}/>
+ <div className="finance-date-controls"><label><CalendarDays size={14}/> Through date<input aria-label="Finance through date" type="date" value={asOf} min={month+'-01'} max={periodEnd} onChange={e=>{if(e.target.value>=month+'-01'&&e.target.value<=periodEnd)setAsOfOverride(e.target.value)}}/></label>{asOf!==periodEnd&&<button type="button" className="secondary-btn compact" onClick={()=>setAsOfOverride(null)}>Use shared period end</button>}<div className="finance-asof-label"><b>{fmtMonth(month)} · through {fmtDay(asOf)}{asOf!==periodEnd?' · custom cutoff':''}</b><small className="muted">{loading?'Loading…':rows.length+' journal events'}{loadedAt?' · refreshed '+loadedAt+' Colombo':''}</small></div></div></div>
  <div className="finance-summary-head"><div><p className="eyebrow">PERFORMANCE AT A GLANCE</p><h2>{fmtMonth(month)}</h2></div><span className="pill">Through {fmtDay(asOf)}</span></div>
  <div className="finance-focus-grid">
   <article className={'panel finance-profit-focus '+(summary.profit<0?'finance-profit-negative':'')}><div className="finance-profit-title"><span>Monthly Profit</span><div className={'metric-icon '+(summary.profit>=0?'green':'red')}><CircleDollarSign size={20}/></div></div><strong>{show(summary.profit)}</strong><small>Booked revenue − accrued expenses − completed refunds</small><div className="finance-focus-status"><span>{loading?'Loading…':error?'Unavailable':summary.profit<0?'Recorded loss':summary.profit>0?'Recorded profit':'Break-even / no recorded profit'}</span><span>Profit is not the bank balance</span></div></article>

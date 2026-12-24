@@ -17,6 +17,7 @@ import {getMfaChallenge,MfaChallenge} from './components/OwnerMfa'
 import './admin-management.css'
 
 const CustomersView = lazy(() => import('./components/CustomersView'))
+import {BusinessPeriodProvider,useColomboClock,useSharedPeriod} from './components/BusinessPeriod'
 const SalesView = lazy(() => import('./components/SalesView'))
 const ExpensesView = lazy(() => import('./components/ExpensesView'))
 const OwnerOverview = lazy(() => import('./components/OwnerOverview'))
@@ -182,10 +183,13 @@ function Workspace({session,profile,adminPermissions,onSignOut}:{session:Session
  const [openSale,setOpenSale]=useState(false),[openExpense,setOpenExpense]=useState(false)
  const [revenue,setRevenue]=useState<number|null>(null),[expenses,setExpenses]=useState<number|null>(null)
  const [customers,setCustomers]=useState<number|null>(null),[subscriptions,setSubscriptions]=useState<number|null>(null),[salesCount,setSalesCount]=useState<number|null>(null)
- const [businessDate,setBusinessDate]=useState(new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Colombo'}))
+ const businessDate=useColomboClock(),reportPeriod=useSharedPeriod(businessDate)
+ const scopeKey=reportPeriod.start+'|'+reportPeriod.endExclusive+'|'+businessDate
+ const activeScope=useRef(scopeKey);activeScope.current=scopeKey
  const [products,setProducts]=useState<Product[]>([]),[prices,setPrices]=useState<Price[]>([])
  const [showProduct,setShowProduct]=useState(false),[editingProduct,setEditingProduct]=useState<Product|null>(null)
  const [loading,setLoading]=useState(true),[search,setSearch]=useState('')
+ const [workspaceLoadedPeriod,setWorkspaceLoadedPeriod]=useState('')
  const [workspaceState,setWorkspaceState]=useState<MetricStatus>('loading')
  const [workspaceError,setWorkspaceError]=useState(''),[lastRefresh,setLastRefresh]=useState('')
  const [productNotice,setProductNotice]=useState(''),[productActionBusy,setProductActionBusy]=useState<string|null>(null)
@@ -252,10 +256,10 @@ function Workspace({session,profile,adminPermissions,onSignOut}:{session:Session
   return()=>{cancelAnimationFrame(frame);window.removeEventListener('keydown',keyboard);window.removeEventListener('resize',resize)}
  },[mobileNav])
  const loadWorkspace=useCallback(async()=>{
-  if(!mounted.current)return
-  const version=++requestVersion.current,valid=()=>mounted.current&&requestVersion.current===version
+  if(!mounted.current||activeScope.current!==scopeKey)return
+  const version=++requestVersion.current,valid=()=>mounted.current&&requestVersion.current===version&&activeScope.current===scopeKey
   setLoading(true);setWorkspaceState('loading');setWorkspaceError('')
-  const [year,n]=businessDate.slice(0,7).split('-').map(Number),from=new Date(Date.UTC(year,n-1,1)).toISOString().slice(0,10),to=new Date(Date.UTC(year,n,1)).toISOString().slice(0,10)
+  const from=reportPeriod.start,to=reportPeriod.endExclusive
   const allowed=(key:string)=>isCEO||adminPermissions[key]?.view===true
   const paginate=async<T,>(query:(first:number,last:number)=>PromiseLike<{data:T[]|null;error:{message:string}|null}>)=>{
    const rows:T[]=[]
@@ -298,10 +302,9 @@ function Workspace({session,profile,adminPermissions,onSignOut}:{session:Session
   setProducts(p.status==='fulfilled'?p.value??[]:[]);setPrices(r.status==='fulfilled'?r.value??[]:[])
   const failed=jobs.some(job=>job.status==='rejected')
   setWorkspaceError(failed?'Some workspace data could not be loaded. Unavailable values are shown as —. Refresh to retry.':'')
-  setWorkspaceState(failed?'unavailable':'ready');setLastRefresh(new Date().toLocaleTimeString('en-GB',{timeZone:'Asia/Colombo'}));setLoading(false)
- },[businessDate,isCEO,adminPermissions])
+  setWorkspaceLoadedPeriod(reportPeriod.start+'|'+reportPeriod.endExclusive);setWorkspaceState(failed?'unavailable':'ready');setLastRefresh(new Date().toLocaleTimeString('en-GB',{timeZone:'Asia/Colombo'}));setLoading(false)
+ },[businessDate,reportPeriod.start,reportPeriod.endExclusive,scopeKey,isCEO,adminPermissions])
  useEffect(()=>{void loadWorkspace()},[loadWorkspace])
- useEffect(()=>{const timer=window.setInterval(()=>setBusinessDate(new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Colombo'})),60000);return()=>window.clearInterval(timer)},[])
  useEffect(()=>{
   if(!isCEO)return
   const key=session.user.id+'-'+businessDate.slice(0,7);if(payrollSeen.current===key)return
@@ -322,7 +325,7 @@ function Workspace({session,profile,adminPermissions,onSignOut}:{session:Session
   finally{if(mounted.current)setProductActionBusy(null)}
  }
   const groups = [...new Set(visibleNavigation.map(item => item.group))]
-  return <div className="app-shell" onChangeCapture={captureDirty} onInputCapture={captureDirty}>
+  return <BusinessPeriodProvider value={reportPeriod}><div className="app-shell" onChangeCapture={captureDirty} onInputCapture={captureDirty}>
     {mobileNav && <button className="mobile-scrim" onClick={closeDrawer} aria-label="Close menu" />}
     <aside ref={sidebarRef} id="workspace-sidebar" className={`sidebar ${mobileNav ? 'sidebar-open' : ''}`} role={mobileNav?'dialog':undefined} aria-modal={mobileNav?true:undefined} aria-label="Workspace menu">
       <div className="sidebar-brand"><img className="brand-logo brand-logo-small" src="/vex.jpg" alt="VEXORA LABS" /><div><strong>VEXORA</strong><small>LABS · BUSINESS OS</small></div><button className="icon-btn close-nav" aria-label="Close navigation" onClick={closeDrawer}><X size={18}/></button></div>
@@ -342,7 +345,7 @@ function Workspace({session,profile,adminPermissions,onSignOut}:{session:Session
         {isCEO&&payrollWarning&&<div className="panel"><p className="muted">Monthly salary sync needs attention. <button className="secondary-btn compact" onClick={()=>{setPayrollWarning(false);setSection('Admin Management')}}>Open Admin Management</button></p></div>}
         <SectionBoundary key={section}><Suspense fallback={<div className="panel" role="status">Loading section…</div>}>
         {!isCEO && ['Finance','Growth','Analytics','Expenses'].includes(section) && <div className="panel"><p className="muted">Only records available to your role are shown. Restricted payroll is excluded; these are not whole-business totals.</p></div>}
-        {section === 'Overview' && (isCEO?<OwnerOverview refreshRevision={payrollRevision} today={businessDate} name={profile.display_name} customers={customers} subscriptions={subscriptions} onNewSale={()=>{if(setSection('Sales & Orders'))setOpenSale(true)}} onNewExpense={()=>{if(setSection('Expenses'))setOpenExpense(true)}} onAnalytics={()=>setSection('Analytics')} onFinance={()=>setSection('Finance')}/>:<Dashboard revenue={revenue} expenses={expenses} customers={customers} subscriptions={subscriptions} salesCount={salesCount} loading={loading} month={businessDate.slice(0,7)} onRefresh={loadWorkspace} unavailable={workspaceState==='unavailable'}/>) }
+        {section === 'Overview' && (isCEO?<OwnerOverview refreshRevision={payrollRevision} today={businessDate} name={profile.display_name} customers={customers} subscriptions={subscriptions} onNewSale={()=>{if(setSection('Sales & Orders'))setOpenSale(true)}} onNewExpense={()=>{if(setSection('Expenses'))setOpenExpense(true)}} onAnalytics={()=>setSection('Analytics')} onFinance={()=>setSection('Finance')}/>:<Dashboard revenue={revenue} expenses={expenses} customers={customers} subscriptions={subscriptions} salesCount={salesCount} loading={loading||workspaceLoadedPeriod!==reportPeriod.start+'|'+reportPeriod.endExclusive} month={reportPeriod.month} onRefresh={loadWorkspace} unavailable={workspaceState==='unavailable'}/>) }
         {section === 'Products' && <section className="content-section"><div className="page-heading"><div><p className="eyebrow">CATALOGUE MANAGEMENT</p><h1>Products</h1><p className="muted">Manage your services, packages and selling prices.</p></div>{canCreateProduct && <button className="primary-btn" onClick={() => { setEditingProduct(null); setShowProduct(true) }}><Plus size={17}/> Add product</button>}</div><div className="toolbar"><div className="search-box"><Search size={16}/><input aria-label="Search products" placeholder="Search products…" value={search} onChange={e => setSearch(e.target.value)}/></div><span className="muted small-text">{loading?'Loading…':filteredProducts.length+' products'}</span></div>{productNotice&&<p role={productNotice.includes('could not')?'alert':'status'} className={productNotice.includes('could not')?'error-text':'success-text'}>{productNotice}</p>}<div className="table-card product-directory" tabIndex={0} role="region" aria-label="Products table"><table><thead><tr><th>PRODUCT</th><th>DIVISION</th><th>COST</th><th>SELLING PRICES</th><th>STATUS</th>{canUpdateProduct && <th>ACTIONS</th>}</tr></thead><tbody>{filteredProducts.map(product => <tr key={product.id}><td data-label="Product"><div className="product-name"><div className="table-icon"><Box size={16}/></div><div><b>{product.name}</b><small>{product.sku}</small></div></div></td><td data-label="Division"><span className="pill">{product.division}</span></td><td data-label="Cost">{product.unit_cost == null ? <span className="muted">Not set</span> : money(Number(product.unit_cost))}</td><td data-label="Selling prices"><div className="price-chips">{prices.filter(price => price.product_id === product.id).map(price => <span key={price.id}>{price.label}: <b>{money(Number(price.amount))}</b></span>)}</div></td><td data-label="Status"><span className={`status-pill ${product.is_active ? 'status-active' : 'status-muted'}`}>{product.is_active ? 'Active' : 'Inactive'}</span></td>{canUpdateProduct && <td data-label="Actions"><div className="row-actions"><button className="secondary-btn compact" onClick={() => { setEditingProduct(product); setShowProduct(true) }}>Edit</button><button className="secondary-btn compact" disabled={Boolean(productActionBusy)} onClick={()=>void toggleProduct(product)}>{product.is_active ? 'Archive' : 'Restore'}</button></div></td>}</tr>)}</tbody></table>{filteredProducts.length === 0 && <div className="empty-state">{loading?'Loading products…':workspaceError?'Products unavailable. Refresh to retry.':search.trim()?'No products match this search.':'No products recorded.'}</div>}</div></section>}
         {section === 'Sales & Orders' && <SalesView isSuperAdmin={isCEO} initialOpen={openSale} canImportVpn={isCEO || adminPermissions.vpn_subscriptions?.create === true} canCreate={isCEO || (adminPermissions.sales_orders?.create === true && adminPermissions.customers?.create === true)} canViewFinance={isCEO || adminPermissions.finance?.view === true} onSaved={loadWorkspace}/>}
         {section === 'Customers' && <CustomersView showAttribution={isCEO} canCreate={isCEO || adminPermissions.customers?.create===true}/>}
@@ -363,7 +366,7 @@ function Workspace({session,profile,adminPermissions,onSignOut}:{session:Session
     </main>
     <TeamChatNotifier key={session.user.id} userId={session.user.id} onOpen={(thread)=>{if(setSection('Chat'))setChatTarget(thread===undefined?null:{thread,version:Date.now()})}}/>
     <Suspense fallback={null}>{showProduct && (editingProduct?canUpdateProduct:canCreateProduct) && <ProductCatalogModal product={editingProduct} existingPrices={prices.filter(p => p.product_id === editingProduct?.id)} onClose={() => setShowProduct(false)} onSaved={() => { setShowProduct(false); setEditingProduct(null); void loadWorkspace() }}/>}</Suspense>
-  </div>
+  </div></BusinessPeriodProvider>
 }
 
 export default App

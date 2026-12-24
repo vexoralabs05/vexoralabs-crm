@@ -1,9 +1,10 @@
 import { useEffect,useMemo,useState } from 'react'
 import { Activity,ArrowDownRight,CalendarDays,CircleDollarSign,Download,RefreshCw,TrendingUp,Users,Wallet } from 'lucide-react'
 import { Area,AreaChart,Bar,BarChart,CartesianGrid,Cell,Legend,Pie,PieChart,ReferenceLine,ResponsiveContainer,Tooltip,XAxis,YAxis } from 'recharts'
+import {useBusinessPeriod,BusinessPeriodPicker} from './BusinessPeriod'
 import BusinessGrowthView from './BusinessGrowthView'
 import ProductSalesReport from './ProductSalesReport'
-import { addDays,dayInColombo,emptyAnalytics,loadAnalytics,money,monthlySeries,ranks,summarize,deltaLabel,within,validExpense } from './analyticsMetrics'
+import { addDays,emptyAnalytics,loadAnalytics,money,monthlySeries,ranks,summarize,deltaLabel,within,validExpense } from './analyticsMetrics'
 import type { AnalyticsData } from './analyticsMetrics'
 import './analytics-pro.css'
 const tooltip={background:'#19191f',border:'1px solid #383840',borderRadius:9,fontSize:12}
@@ -22,9 +23,11 @@ function ShareChart({title,subtitle,rows,emptyLabel,totalLabel}:{title:string;su
  <div className="analytics-share-info"><p className="analytics-share-total"><span>{totalLabel}</span><strong>{money(total)}</strong></p><ul className="analytics-share-legend" aria-label={title+' amounts and percentages'}>{chart.map(row=><li key={row.key}><span className="analytics-share-dot" style={{backgroundColor:row.color}} aria-hidden="true"/><span className="analytics-share-label">{row.name}</span><span className="analytics-share-amount">{money(row.value)}</span><b>{(row.value/total*100).toFixed(1)}%</b></li>)}</ul></div></div>{omitted&&<p className="muted analytics-share-note">Share chart shows positive values only; negative adjustments are excluded from the share.</p>}</>:<div className="analytics-share-empty"><div className="analytics-empty-donut" aria-hidden="true"/><p>{emptyLabel}</p>{omitted&&<small className="muted">Negative adjustments cannot be represented as a share.</small>}</div>}</section>
 }
 export default function AnalyticsView(){
- const today=dayInColombo(new Date())
+ const report=useBusinessPeriod(),today=report.today
  const trailingStart=new Date(Date.UTC(Number(today.slice(0,4)),Number(today.slice(5,7))-12,1)).toISOString().slice(0,10)
- const [start,setStart]=useState(trailingStart),[end,setEnd]=useState(today)
+ const [custom,setCustom]=useState<{start:string;end:string}|null>(null)
+ const start=custom?.start??report.start,end=custom?.end??report.through
+ const setStart=(value:string)=>setCustom({start:value,end}),setEnd=(value:string)=>setCustom({start,end:value})
  const [data,setData]=useState<AnalyticsData>(emptyAnalytics),[loadedRange,setLoadedRange]=useState('')
  const [revision,refresh]=useState(0),[busy,setBusy]=useState(true),[error,setError]=useState('')
  const valid=Boolean(start&&end&&start<=end&&end<=today&&start>='2000-01-01')
@@ -52,9 +55,8 @@ export default function AnalyticsView(){
   return [...Array.from(categories,([name,value])=>({key:'base:'+name,name,value})),{key:'fees',name:'Transfer fees',value:m.accruedFees}]
  },[data.expenses,period,m.accruedFees])
  const ready=valid&&loadedRange===rangeKey&&!error
- const setRange=(from:string,to:string)=>{setStart(from);setEnd(to)}
- const previousEnd=addDays(today.slice(0,7)+'-01',-1)
- const presets=[['This month',today.slice(0,7)+'-01',today],['Last month',previousEnd.slice(0,7)+'-01',previousEnd],['Last 30 days',addDays(today,-29),today],['This year',today.slice(0,4)+'-01-01',today],['Last 12 months',trailingStart,today]]
+ const setRange=(from:string,to:string)=>setCustom({start:from,end:to})
+  const presets=[['Last 30 days',addDays(today,-29),today],['This year',today.slice(0,4)+'-01-01',today],['Last 12 months',trailingStart,today]]
  const exportCsv=()=>{if(!ready||busy)return;const rows=[['Month','Booked sales LKR','Completed refunds LKR','Accrued expenses base LKR','Accrued transfer fees LKR','Accrued expenses incl fees LKR','Recorded result LKR','Cash receipts LKR','Paid expenses base LKR','Paid transfer fees LKR','Paid expenses incl fees LKR','Net cash movement LKR','New customers'],...trend.map(x=>x.recorded?[x.month,x.sales,x.refunds,x.accruedBase,x.accruedFees,x.accrued,x.result,x.cash,x.paidBase,x.paidFees,x.paid,x.netCash,x.customers]:[x.month,'','','','','','','','','','', '',x.customers])];const url=URL.createObjectURL(new Blob([rows.map(r=>r.join(',')).join('\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='vexora-analytics-'+start+'-to-'+end+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
  const active=data.subscriptions.filter(x=>x.status==='ACTIVE')
  const expiring=active.filter(x=>x.expiry_date>=today&&x.expiry_date<=addDays(today,7)).length
@@ -73,8 +75,8 @@ export default function AnalyticsView(){
   ...(data.costsVisible?[{label:'Known-cost contribution',value:m.costedLines?money(m.margin):'—',sub:m.costedLines+' costed / '+(m.costedLines+m.uncostedLines)+' order lines · before order discounts',icon:TrendingUp,tone:'blue'}]:[])
  ]
  return <section className="content-section analytics-pro"><div className="page-heading"><div><p className="eyebrow">BUSINESS INTELLIGENCE</p><h1>Analytics & growth</h1><p className="muted">Understand sales, costs, cash flow and what drives growth.</p></div><div className="analytics-actions"><button className="secondary-btn" disabled={!ready||busy} onClick={exportCsv}><Download size={15}/> Export CSV</button><button className="secondary-btn" disabled={busy} onClick={()=>refresh(x=>x+1)}><RefreshCw size={15}/> Refresh</button></div></div>
- <BusinessGrowthView/>
- <div className="panel analytics-period"><div className="panel-heading"><div><h2>Custom period report</h2><p className="muted">Sri Lanka business dates · LKR</p></div></div><div className="analytics-preset-row">{presets.map(([label,from,to])=><button key={label} type="button" className={'secondary-btn '+(start===from&&end===to?'analytics-selected':'')} aria-pressed={start===from&&end===to} onClick={()=>setRange(from,to)}>{label}</button>)}</div>
+ <div className="panel month-toolbar"><BusinessPeriodPicker onSelect={value=>{report.selectMonth(value);setCustom(null)}}/></div><BusinessGrowthView/>
+ <div className="panel analytics-period"><div className="panel-heading"><div><h2>{custom?'Custom period report':'Selected month report'}</h2><p className="muted">Sri Lanka business dates · LKR · {custom?'Custom date range overrides only this report; the shared month remains '+report.month:'Follows the shared reporting month'}</p></div></div><div className="analytics-preset-row"><button type="button" className={"secondary-btn "+(!custom?"analytics-selected":"")} aria-pressed={!custom} onClick={()=>setCustom(null)}>Use shared reporting month</button>{presets.map(([label,from,to])=><button key={label} type="button" className={'secondary-btn '+(start===from&&end===to?'analytics-selected':'')} aria-pressed={start===from&&end===to} onClick={()=>setRange(from,to)}>{label}</button>)}</div>
  <div className="analytics-filter"><label><CalendarDays size={14}/> From<input type="date" value={start} min="2000-01-01" max={end||today} onChange={e=>setStart(e.target.value)}/></label><label>To<input type="date" value={end} min={start||'2000-01-01'} max={today} onChange={e=>setEnd(e.target.value)}/></label></div></div>
  {!valid&&<p className="error-text" role="alert">Choose a valid date range ending today or earlier.</p>}
  {error&&<p className="error-text" role="alert">{error}</p>}

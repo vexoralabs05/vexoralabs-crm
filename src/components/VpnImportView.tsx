@@ -2,23 +2,24 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Bell, RefreshCw } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import type { Tables } from '../types/database'
-import { businessDay, monthBounds, renewalBucket, renewalCounts, isRetentionCandidate, renewalText, displayDate, displayMonth, RENEWAL_BUCKETS } from './renewalDates'
+import { monthBounds, renewalBucket, renewalCounts, isRetentionCandidate, renewalText, displayDate, displayMonth, RENEWAL_BUCKETS } from './renewalDates'
 import type { RenewalBucket } from './renewalDates'
 import './renewal-alerts.css'
+import {BusinessPeriodPicker,useBusinessPeriod} from './BusinessPeriod'
 import VpnSaleForm from './VpnSaleForm'
 import {hasSriLankanIp} from './vpnSaleParser'
 import {downloadXlsx} from '../lib/export-xlsx'
 type Subscription = Pick<Tables<'subscriptions'>, 'id' | 'customer_id' | 'provider_order_id' | 'plan_name' | 'data_allowance' | 'start_date' | 'expiry_date' | 'status' | 'order_item_id' | 'notes' | 'selling_price'>
-type Period = 'current' | 'previous' | 'all' | 'alerts'
+type Period = 'selected' | 'all' | 'alerts'
 const PAGE_SIZE = 25
 
-export default function VpnImportView({businessDate,canImport=true,canManageLinks=false}: {businessDate?: string;canImport?:boolean;canManageLinks?:boolean} = {}){
- const today=businessDay(businessDate)
+export default function VpnImportView({canImport=true,canManageLinks=false}: {businessDate?: string;canImport?:boolean;canManageLinks?:boolean} = {}){
+ const report=useBusinessPeriod(),today=report.today
  const [subscriptions,setSubscriptions]=useState<(Subscription & {customer_name:string})[]>([])
  const [listLoading,setListLoading]=useState(true)
  const [listError,setListError]=useState('')
  const [namesWarning,setNamesWarning]=useState('')
- const [period,setPeriod]=useState<Period>('current')
+ const [period,setPeriod]=useState<Period>('selected')
  const [bucket,setBucket]=useState<RenewalBucket|null>(null)
  const [query,setQuery]=useState('')
  const [page,setPage]=useState(1)
@@ -63,17 +64,16 @@ export default function VpnImportView({businessDate,canImport=true,canManageLink
  const retention=useMemo(()=>subscriptions.filter(s=>isRetentionCandidate(s,today)),[subscriptions,today])
  const filtered=useMemo(()=>subscriptions.filter(s=>{
   const due=renewalBucket(s,today)
-  if(period==='current'&&!(s.expiry_date>=bounds.currentStart&&s.expiry_date<bounds.nextStart))return false
-  if(period==='previous'&&!(s.expiry_date>=bounds.previousStart&&s.expiry_date<bounds.currentStart))return false
+  if(period==='selected'&&!(s.expiry_date>=report.start&&s.expiry_date<report.nextMonth))return false
   if(period==='alerts'&&(!due||(bucket&&bucket!==due)))return false
   const search=query.trim().toLowerCase()
   return !search||[s.provider_order_id,s.customer_name,s.plan_name,s.status].join(' ').toLowerCase().includes(search)
- }),[subscriptions,today,period,bucket,query,bounds.currentStart,bounds.nextStart,bounds.previousStart])
+ }),[subscriptions,today,period,bucket,query,report.start,report.nextMonth])
  const totalPages=Math.max(1,Math.ceil(filtered.length/PAGE_SIZE)), currentPage=Math.min(page,totalPages)
  const visible=filtered.slice((currentPage-1)*PAGE_SIZE,currentPage*PAGE_SIZE)
- const exportCustomers=()=>downloadXlsx('Vexora-VPN-customers-'+period+'-'+today+'.xlsx','VPN Customers',['Customer name','Provider order ID','Package','Data allowance','Purchase/start date','Expiry date','Status','Sri Lankan IP','Sale total (LKR)'],filtered.map(s=>[s.customer_name,s.provider_order_id,s.plan_name,s.data_allowance,s.start_date,s.expiry_date,s.status,hasSriLankanIp(s.plan_name,s.notes)?'Included':'',Number(s.selling_price)]))
+ const exportCustomers=()=>downloadXlsx('Vexora-VPN-customers-'+period+'-'+(period==='selected'?report.month:today)+'.xlsx','VPN Customers',['Customer name','Provider order ID','Package','Data allowance','Purchase/start date','Expiry date','Status','Sri Lankan IP','Sale total (LKR)'],filtered.map(s=>[s.customer_name,s.provider_order_id,s.plan_name,s.data_allowance,s.start_date,s.expiry_date,s.status,hasSriLankanIp(s.plan_name,s.notes)?'Included':'',Number(s.selling_price)]))
  const selectPeriod=(next:Period,nextBucket:RenewalBucket|null=null)=>{setPeriod(next);setBucket(nextBucket);setPage(1)}
- const periodChoices: {id:Period;label:string}[]=[{id:'current',label:displayMonth(bounds.currentStart)+' (this month)'},{id:'previous',label:displayMonth(bounds.previousStart)+' (last month)'},{id:'alerts',label:'All renewal alerts'},{id:'all',label:'All retained'}]
+ const periodChoices: {id:Period;label:string}[]=[{id:'selected',label:'Selected expiry month · '+displayMonth(report.start)},{id:'alerts',label:'All renewal alerts'},{id:'all',label:'All retained'}]
  return <section className="content-section vpn-workspace"><div className="page-heading"><div><p className="eyebrow">VPN OPERATIONS</p><h1>VPN subscriptions</h1><p className="muted">Manage expiry dates, renewals and customer history, or import a new provider order.</p></div><span className="pill">RENEWALS &amp; HISTORY</span></div>
  {canImport&&<details className="panel vpn-import-disclosure"><summary><span><b>Import a new VPN sale</b><small>Paste the provider order, verify its matched price, and import.</small></span><span className="pill">Open / close</span></summary><VpnSaleForm canImport={canImport} onImported={loadSubscriptions}/></details>}
  <div id="vpn-customers" className="renewal-history">
@@ -81,7 +81,7 @@ export default function VpnImportView({businessDate,canImport=true,canManageLink
   <div className="renewal-summary panel" aria-label="Renewal alerts from all dates"><div className="renewal-summary-head"><h2><Bell size={16}/> Renewal alerts</h2><span className="pill">IN-APP ONLY</span></div><p className="muted">Select a category to see matching subscriptions, including those in other months.</p>
   {listError?<p className="error-text" role="alert">Could not load subscriptions: {listError}</p>:listLoading?<p className="muted" role="status">Loading subscription history…</p>:<div className="renewal-counts">{RENEWAL_BUCKETS.map(({id,label})=><button type="button" key={id} className={'renewal-count renewal-count-'+id} aria-pressed={period==='alerts'&&bucket===id} onClick={()=>selectPeriod('alerts',id)}><small>{label}</small><strong>{counts[id]}</strong></button>)}</div>}
   </div>
-  <div className="renewal-tabs" role="group" aria-label="Subscription expiry month"><span className="muted">Expiry month:</span>{periodChoices.map(({id,label})=><button type="button" className="renewal-tab" key={id} aria-pressed={period===id&&!bucket} onClick={()=>selectPeriod(id)}>{label}</button>)}</div>
+  <div className="panel month-toolbar"><BusinessPeriodPicker label="Subscription expiry month" onSelect={m=>{report.selectMonth(m);selectPeriod('selected')}}/><small className="muted">Expiry date is not sale date. Full expiry month includes upcoming renewals; alert counts always use today's actual date, across all months.</small></div><div className="renewal-tabs" role="group" aria-label="Subscription expiry history"><span className="muted">Expiry month:</span>{periodChoices.map(({id,label})=><button type="button" className="renewal-tab" key={id} aria-pressed={period===id&&!bucket} onClick={()=>selectPeriod(id)}>{label}</button>)}</div>
   <div className="renewal-history-heading"><label className="muted">Search subscriptions <input className="renewal-search" placeholder="Order, customer, plan, status" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/></label><p className="muted" aria-live="polite">{listLoading?'Loading…':listError?'Unavailable':`${filtered.length} subscription${filtered.length===1?'':'s'}`}{period==='alerts'&&bucket?' · '+RENEWAL_BUCKETS.find(x=>x.id===bucket)?.label:''}</p></div>
   {linkStatus&&<p className="muted" role="status">{linkStatus}</p>}{namesWarning&&<p className="muted" role="status">{namesWarning}</p>}
   <div className="table-card vpn-subscriptions mobile-record-table" role="region" tabIndex={0} aria-label="VPN subscription records"><table><thead><tr><th>ORDER ID</th><th>CUSTOMER</th><th>PACKAGE</th><th>DATA</th><th>EXPIRES</th><th>STATUS</th><th>RENEWAL</th>{canManageLinks&&<th>USAGE LINK</th>}</tr></thead><tbody>{!listLoading&&!listError&&visible.map(s=>{const due=renewalBucket(s,today);return <tr key={s.id}><td data-label="Order ID"><b>{s.provider_order_id}</b></td><td data-label="Customer">{s.customer_name}</td><td data-label="Package">{s.plan_name}{hasSriLankanIp(s.plan_name,s.notes)&&<small className="muted" style={{display:'block'}}>Sri Lankan IP included</small>}</td><td data-label="Data">{s.data_allowance??'—'}</td><td data-label="Expires">{displayDate(s.expiry_date)}</td><td data-label="Status"><span className={`status-pill ${s.status==='ACTIVE'?'status-active':'status-muted'}`}>{s.status}</span></td><td data-label="Renewal"><span className={'renewal-status'+(due?' renewal-status-'+due:'')}>{renewalText(s,today)}</span></td>{canManageLinks&&<td data-label="Usage link"><button type="button" className="secondary-btn compact" disabled={Boolean(linkBusy)} onClick={()=>void copyLink(s.id)}>{linkBusy===s.id?'Copying…':'Copy link'}</button></td>}</tr>})}</tbody></table>
