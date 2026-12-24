@@ -17,6 +17,8 @@ test('metric drill-through keeps the exact shared month and cutoff',()=>{
  assert.deepEqual(filterJournal(rows,'2027-01-01','2027-01-04','REFUND','test').map(x=>x.event_key),['REFUND:a'])
  assert.equal(filterJournal(rows,'2027-01-01','2027-01-04','SALE','later').length,0)
  assert.equal(filterJournal(rows,'2027-01-01','2027-01-04','ALL','').length,5)
+ assert.deepEqual(filterJournal(rows,'2027-01-01','2027-01-04','CASH_PAID','').map(x=>x.event_key),['EXPENSE_PAID:a','REFUND:a'])
+ assert.ok(journalEventOptions([]).includes('CASH_PAID'))
  assert.ok(journalEventOptions([]).includes('REFUND'))
 })
 test('financial summary and chart math are not changed by journal filters',()=>{
