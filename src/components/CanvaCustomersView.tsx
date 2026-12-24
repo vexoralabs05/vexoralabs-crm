@@ -1,127 +1,89 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Copy, Download, Search, Users, RefreshCw } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { downloadXlsx } from '../lib/export-xlsx'
 
 type Ledger = {
-  id: string; order_id: string; customer_id: string | null; customer_name: string;
-  email: string; phone: string | null; purchase_date: string; expiry_date: string | null;
+  id: string; order_id: string; customer_name: string; email: string;
+  phone: string | null; purchase_date: string;
 }
 type OrderLine = {
-  id: string; order_id: string; item_name: string; sku_snapshot: string | null;
-  price: { label: string; price_code: string; validity_days: number | null } | null;
+  id: string; order_id: string;
   order: { order_date: string; status: string; customer: {
     name: string; email: string | null; phone: string | null
   } | null } | null;
 }
-type Plan = 'Monthly' | 'Lifetime' | 'Needs review'
-type Status = 'Active' | 'Expiring Soon' | 'Expired' | 'Lifetime' | 'Needs review' | 'Cancelled' | 'Refunded'
+type HistoricalOrder = { id: string; order_date: string; status: string }
+type OrderStatus = 'Paid' | 'Partially paid' | 'Confirmed' | 'Pending' | 'Draft' | 'Cancelled' | 'Refunded' | 'Unknown'
 type CanvaRecord = {
-  id: string; orderId: string; name: string; email: string; phone: string;
-  packageName: string; plan: Plan; purchaseDate: string | null;
-  renewalDate: string | null; sourceDate: string | null; orderStatus: string | null;
-  note: string;
+  id: string; name: string; email: string; phone: string;
+  purchaseDate: string | null; orderStatus: OrderStatus;
 }
 
-const businessToday = (now: Date = new Date()) => {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Colombo', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).formatToParts(now)
-  const value = (type: string) => parts.find(p => p.type === type)?.value ?? ''
-  return value('year') + '-' + value('month') + '-' + value('day')
-}
-const dayNumber = (value: string | null): number | null => {
+const validDate = (value: string | null | undefined): string | null => {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
   const date = new Date(value + 'T00:00:00.000Z')
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value ? date.getTime() / 86400000 : null
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value ? value : null
 }
-const validDate = (value: string | null | undefined): string | null =>
-  value && dayNumber(value) !== null ? value : null
 const displayDate = (value: string | null): string =>
-  value && dayNumber(value) !== null
+  validDate(value) && value
     ? new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(value + 'T00:00:00.000Z'))
     : '—'
 
-const normal = (value: string) => value.toLowerCase().replace(/[_-]+/g, ' ')
-const term = (value: string): Plan | null => {
-  const text = normal(value)
-  const lifetime = /\b(?:life\s*time|perpetual)\b/.test(text)
-  const other = /\b(?:annual|annually|yearly|years?|weeks?|(?:[2-9]|[1-9]\d+)\s*months?)\b/.test(text) ||
-    /\b(?:[1-9]|[12]\d|3[1-9]|[4-9]\d|\d{3,})\s*days?\b/.test(text)
-  const monthly = /\b(?:monthly|month|30\s*days?)\b/.test(text)
-  if ((lifetime && (monthly || other)) || (monthly && other)) return 'Needs review'
-  if (lifetime) return 'Lifetime'
-  if (other) return 'Needs review'
-  if (monthly) return 'Monthly'
-  return null
+const orderStatus = (status: string | null | undefined): OrderStatus => {
+  const labels: Record<string, OrderStatus> = {
+    PAID: 'Paid', PARTIALLY_PAID: 'Partially paid', CONFIRMED: 'Confirmed',
+    PENDING: 'Pending', DRAFT: 'Draft', CANCELLED: 'Cancelled', REFUNDED: 'Refunded',
+  }
+  return status ? labels[status] ?? 'Unknown' : 'Unknown'
 }
-// Order item names/SKUs are immutable sales snapshots. The price catalogue is secondary.
-const classify = (line: OrderLine, ledger: Ledger | undefined): Plan => {
-  const original = term(line.item_name + ' ' + (line.sku_snapshot ?? ''))
-  if (original) return original
-  const metadata = term((line.price?.label ?? '') + ' ' + (line.price?.price_code ?? ''))
-  if (metadata) return metadata
-  if (line.price?.validity_days === 30) return 'Monthly'
-  if (line.price?.validity_days != null && line.price.validity_days !== 30) return 'Needs review'
-  // The existing Canva renewal ledger explicitly represents the 30-day workflow.
-  // Its recorded date is retained rather than calculated from the purchase date.
-  return ledger ? 'Monthly' : 'Needs review'
-}
-const assemble = (ledgers: Ledger[], lines: OrderLine[]): CanvaRecord[] => {
+
+// All booked Canva purchases are lifetime access. The legacy renewal ledger is
+// retained only as a source of invitation/contact and purchase history, never dates
+// that imply an expiration. One record per order avoids duplicate customer invitations.
+const assemble = (ledgers: Ledger[], lines: OrderLine[], historical: HistoricalOrder[]): CanvaRecord[] => {
   const byOrder = new Map(ledgers.map(row => [row.order_id, row]))
-  const matchedOrders = new Set<string>()
-  const records: CanvaRecord[] = lines.map(line => {
+  const olderOrders = new Map(historical.map(row => [row.id, row]))
+  const seen = new Set<string>()
+  const records: CanvaRecord[] = []
+  for (const line of lines) {
+    if (seen.has(line.order_id)) continue
+    seen.add(line.order_id)
     const ledger = byOrder.get(line.order_id)
-    matchedOrders.add(line.order_id)
-    const plan = classify(line, ledger)
-    const sourceDate = validDate(ledger?.expiry_date)
     const customer = line.order?.customer
-    return {
-      id: 'item-' + line.id, orderId: line.order_id,
+    const order = line.order ?? olderOrders.get(line.order_id)
+    records.push({
+      id: line.order_id,
       name: ledger?.customer_name || customer?.name || 'Customer details unavailable',
       email: ledger?.email || customer?.email || '', phone: ledger?.phone || customer?.phone || '',
-      packageName: line.item_name || line.sku_snapshot || 'Canva', plan,
-      purchaseDate: validDate(line.order?.order_date) ?? validDate(ledger?.purchase_date),
-      // A lifetime sale is recorded by the order, not the generic +30 trigger date.
-      renewalDate: plan === 'Monthly' ? sourceDate : null,
-      sourceDate, orderStatus: line.order?.status ?? null,
-      note: plan === 'Lifetime' ? 'No scheduled renewal' :
-        plan === 'Monthly' ? (sourceDate ? '' : 'Renewal date not recorded') : 'Confirm plan with the original sale',
-    }
-  })
-  // Keep historical renewal-ledger rows visible even if an order item cannot be read.
-  for (const ledger of ledgers) {
-    if (matchedOrders.has(ledger.order_id)) continue
-    records.push({
-      id: 'ledger-' + ledger.id, orderId: ledger.order_id,
-      name: ledger.customer_name, email: ledger.email, phone: ledger.phone || '',
-      packageName: 'Canva (order item unavailable)', plan: 'Needs review',
-      purchaseDate: validDate(ledger.purchase_date), renewalDate: null,
-      sourceDate: validDate(ledger.expiry_date), orderStatus: null, note: 'Verify plan against original sale',
+      purchaseDate: validDate(order?.order_date) ?? validDate(ledger?.purchase_date),
+      orderStatus: orderStatus(order?.status),
     })
   }
-  return records.sort((a, b) => {
-    const dueA = a.renewalDate ?? '9999-12-31', dueB = b.renewalDate ?? '9999-12-31'
-    return dueA.localeCompare(dueB) || (b.purchaseDate ?? '').localeCompare(a.purchaseDate ?? '') || a.id.localeCompare(b.id)
-  })
-}
-const recordStatus = (record: CanvaRecord, today: string): Status => {
-  if (record.orderStatus === 'CANCELLED') return 'Cancelled'
-  if (record.orderStatus === 'REFUNDED') return 'Refunded'
-  if (!record.orderStatus || ['DRAFT', 'PENDING'].includes(record.orderStatus)) return 'Needs review'
-  if (record.plan === 'Lifetime') return 'Lifetime'
-  const end = dayNumber(record.renewalDate), start = dayNumber(today)
-  if (record.plan !== 'Monthly' || end === null || start === null) return 'Needs review'
-  const days = end - start
-  return days < 0 ? 'Expired' : days <= 7 ? 'Expiring Soon' : 'Active'
+  // Keep historical invite records even when the corresponding order item is missing.
+  for (const ledger of ledgers) {
+    if (seen.has(ledger.order_id)) continue
+    const order = olderOrders.get(ledger.order_id)
+    records.push({
+      id: ledger.order_id, name: ledger.customer_name, email: ledger.email,
+      phone: ledger.phone || '',
+      purchaseDate: validDate(order?.order_date) ?? validDate(ledger.purchase_date),
+      orderStatus: orderStatus(order?.status),
+    })
+  }
+  return records.sort((a, b) =>
+    (b.purchaseDate ?? '').localeCompare(a.purchaseDate ?? '') || a.id.localeCompare(b.id),
+  )
 }
 
 const PAGE_SIZE = 200
 async function loadLedger(): Promise<Ledger[]> {
   const rows: Ledger[] = []
   for (let start = 0; ; start += PAGE_SIZE) {
-    // This view exists in the deployed migrations but not the older generated Database type.
+    // Legacy view exists in deployed migrations, but not the older generated type.
+    // Deliberately do not fetch its expiry or computed renewal status columns.
     const { data, error } = await (supabase as any).from('canva_customer_renewals')
-      .select('id,order_id,customer_id,customer_name,email,phone,purchase_date,expiry_date')
+      .select('id,order_id,customer_name,email,phone,purchase_date')
       .order('id').range(start, start + PAGE_SIZE - 1)
     if (error) throw error
     const page = (data ?? []) as Ledger[]
@@ -133,9 +95,8 @@ async function loadCanvaSales(): Promise<OrderLine[]> {
   const rows: OrderLine[] = []
   for (let start = 0; ; start += PAGE_SIZE) {
     const { data, error } = await supabase.from('order_items')
-      .select('id,order_id,item_name,sku_snapshot,price:product_prices!order_items_price_id_fkey(label,price_code,validity_days),order:orders!order_items_order_id_fkey(order_date,status,customer:customers!orders_customer_id_fkey(name,email,phone))')
-      .eq('division', 'DIGITAL')
-      .or('item_name.ilike.%canva%,sku_snapshot.ilike.%canva%')
+      .select('id,order_id,order:orders!order_items_order_id_fkey(order_date,status,customer:customers!orders_customer_id_fkey(name,email,phone))')
+      .eq('division', 'DIGITAL').or('item_name.ilike.%canva%,sku_snapshot.ilike.%canva%')
       .order('id').range(start, start + PAGE_SIZE - 1)
     if (error) throw error
     const page = (data ?? []) as unknown as OrderLine[]
@@ -143,21 +104,28 @@ async function loadCanvaSales(): Promise<OrderLine[]> {
     if (page.length < PAGE_SIZE) return rows
   }
 }
-const csvCell = (value: string): string => {
-  const safe = /^[\s]*[=+\-@]/.test(value) ? "'" + value : value
-  return '"' + safe.replaceAll('"', '""') + '"'
+async function loadHistoricalOrders(ledgers: Ledger[], lines: OrderLine[]): Promise<HistoricalOrder[]> {
+  const known = new Set(lines.filter(line => line.order).map(line => line.order_id))
+  const missing = [...new Set([...ledgers.map(row => row.order_id), ...lines.map(row => row.order_id)])].filter(id => !known.has(id))
+  const rows: HistoricalOrder[] = []
+  for (let index = 0; index < missing.length; index += 100) {
+    const { data, error } = await supabase.from('orders').select('id,order_date,status').in('id', missing.slice(index, index + 100))
+    if (error) throw error
+    rows.push(...(data ?? []))
+  }
+  return rows
 }
 const errorMessage = (error: unknown) => error && typeof error === 'object' && 'message' in error ? String(error.message) : 'Unknown error'
-const statusClass = (status: Status) => status === 'Active' || status === 'Lifetime' ? 'status-active' :
-  status === 'Expiring Soon' || status === 'Expired' || status === 'Needs review' ? 'status-warning' : 'status-muted'
+const statusClass = (status: OrderStatus) =>
+  ['Paid', 'Confirmed'].includes(status) ? 'status-active' :
+    ['Partially paid', 'Pending', 'Draft'].includes(status) ? 'status-warning' : 'status-muted'
+const statusOptions: OrderStatus[] = ['Paid', 'Partially paid', 'Confirmed', 'Pending', 'Draft', 'Cancelled', 'Refunded', 'Unknown']
+const booked = (row: CanvaRecord) => ['Paid', 'Partially paid', 'Confirmed'].includes(row.orderStatus)
 
 export default function CanvaCustomersView() {
   const [rows, setRows] = useState<CanvaRecord[]>([])
   const [search, setSearch] = useState('')
-  const [plan, setPlan] = useState('All')
   const [status, setStatus] = useState('All')
-  const [renewalMonth, setRenewalMonth] = useState('')
-  const [today, setToday] = useState(() => businessToday())
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -167,101 +135,76 @@ export default function CanvaCustomersView() {
     const [ledger, sales] = await Promise.allSettled([loadLedger(), loadCanvaSales()])
     const ledgers = ledger.status === 'fulfilled' ? ledger.value : []
     const lines = sales.status === 'fulfilled' ? sales.value : []
-    if (ledger.status === 'rejected' || sales.status === 'rejected') {
-      const messages = [
-        ledger.status === 'rejected' ? 'Renewal ledger: ' + errorMessage(ledger.reason) : '',
-        sales.status === 'rejected' ? 'Order details: ' + errorMessage(sales.reason) : '',
-      ].filter(Boolean)
-      setError('Some customer information could not be loaded. Dates or plans that could not be verified are not inferred. ' + messages.join(' · '))
-    }
-    setRows(assemble(ledgers, lines)); setToday(businessToday()); setBusy(false)
+    const messages = [
+      ledger.status === 'rejected' ? 'Customer history: ' + errorMessage(ledger.reason) : '',
+      sales.status === 'rejected' ? 'Order details: ' + errorMessage(sales.reason) : '',
+    ].filter(Boolean)
+    let historical: HistoricalOrder[] = []
+    try { historical = await loadHistoricalOrders(ledgers, lines) }
+    catch (e) { messages.push('Historical order statuses: ' + errorMessage(e)) }
+    if (messages.length) setError('Some customer information could not be loaded. Unavailable order statuses are marked Unknown. ' + messages.join(' · '))
+    setRows(assemble(ledgers, lines, historical)); setBusy(false)
   }, [])
   useEffect(() => { void load() }, [load])
-  useEffect(() => {
-    const timer = window.setInterval(() => setToday(businessToday()), 60_000)
-    return () => window.clearInterval(timer)
-  }, [])
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
-    return rows.filter(row =>
-      (plan === 'All' || row.plan === plan) &&
-      (status === 'All' || recordStatus(row, today) === status) &&
-      (!renewalMonth || row.renewalDate?.slice(0, 7) === renewalMonth) &&
-      (!q || [row.name, row.email, row.phone, row.packageName, row.plan].join(' ').toLowerCase().includes(q)),
-    )
-  }, [rows, search, plan, status, renewalMonth, today])
+    return rows.filter(row => (status === 'All' || row.orderStatus === status) &&
+      (!q || [row.name, row.email, row.phone, row.orderStatus, 'Canva Lifetime'].join(' ').toLowerCase().includes(q)))
+  }, [rows, search, status])
 
   const copy = async (value: string, label: string) => {
     if (!value) return
     try { await navigator.clipboard.writeText(value); setNotice(label + ' copied.') }
     catch { setNotice('Clipboard unavailable. You can select and copy the text manually.') }
   }
-  const exportCsv = () => {
-    const cols = ['Customer Name', 'Email', 'Phone', 'Package', 'Plan', 'Purchase Date', 'Renewal Date', 'Renewal Status', 'Note']
-    const values = filtered.map(row => [
-      row.name, row.email, row.phone, row.packageName, row.plan, row.purchaseDate ?? '',
-      row.renewalDate ?? '', recordStatus(row, today), row.note,
-    ])
-    const csv = [cols, ...values].map(row => row.map(csvCell).join(',')).join('\r\n')
-    const url = URL.createObjectURL(new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' }))
-    const a = document.createElement('a')
-    a.href = url; a.download = 'vexora-canva-customers.csv'; a.click(); URL.revokeObjectURL(url)
+  const exportExcel = (selected: CanvaRecord[] = filtered, single = false) => {
+    const headers = ['Customer Name', 'Email', 'Phone', 'Plan', 'Purchase Date', 'Order Status']
+    const values = selected.map(row => [row.name, row.email, row.phone, 'Canva Lifetime', row.purchaseDate, row.orderStatus])
+    downloadXlsx(single ? 'vexora-canva-lifetime-customer.xlsx' : 'vexora-canva-lifetime-customers.xlsx', 'Canva Customers', headers, values)
   }
-  const n = (value: Status) => rows.filter(row => recordStatus(row, today) === value).length
   return (
     <section className="content-section">
       <div className="page-heading">
-        <div><p className="eyebrow">DIGITAL CUSTOMER OPERATIONS</p><h1>Canva Customers</h1><p className="muted">All-time Canva purchase history, lifetime accounts and recorded monthly renewal dates.</p></div>
+        <div><p className="eyebrow">DIGITAL CUSTOMER OPERATIONS</p><h1>Canva Customers</h1><p className="muted">All-time Canva Lifetime customer and invitation records.</p></div>
         <div className="analytics-actions">
-          <button className="secondary-btn" onClick={exportCsv} disabled={busy || !filtered.length}><Download size={15}/> Export CSV</button>
+          <button className="secondary-btn" onClick={() => exportExcel()} disabled={busy || !filtered.length}><Download size={15}/> Export Excel</button>
           <button className="secondary-btn" onClick={() => void load()} disabled={busy}><RefreshCw size={15}/> Refresh</button>
         </div>
       </div>
       <div className="metrics-grid">
-        <div className="metric-card"><div className="metric-top">Active monthly</div><strong>{n('Active')}</strong><small>Recorded renewal dates</small></div>
-        <div className="metric-card"><div className="metric-top">Expiring soon</div><strong>{n('Expiring Soon')}</strong><small>Within the next 7 days</small></div>
-        <div className="metric-card"><div className="metric-top">Expired</div><strong>{n('Expired')}</strong><small>Renewal follow-up required</small></div>
-        <div className="metric-card"><div className="metric-top">Lifetime accounts</div><strong>{rows.filter(row => row.plan === 'Lifetime').length}</strong><small>Recorded lifetime purchases</small></div>
-      </div>
-      <div className="panel month-toolbar" style={{ flexWrap: 'wrap', marginBottom: 14 }}>
-        <label>Plan <select className="secondary-btn" value={plan} onChange={e => setPlan(e.target.value)}>
-          <option value="All">All plans</option><option>Monthly</option><option>Lifetime</option><option>Needs review</option>
-        </select></label>
-        <label>Status <select className="secondary-btn" value={status} onChange={e => setStatus(e.target.value)}>
-          <option value="All">All statuses</option>{(['Active', 'Expiring Soon', 'Expired', 'Lifetime', 'Needs review', 'Cancelled', 'Refunded'] as Status[]).map(s => <option key={s}>{s}</option>)}
-        </select></label>
-        <label>Renewal month <input type="month" aria-label="Filter recorded renewals by month" value={renewalMonth} onChange={e => setRenewalMonth(e.target.value)}/></label>
-        <button className="secondary-btn" onClick={() => { setPlan('All'); setStatus('All'); setRenewalMonth(''); setSearch('') }}>Clear filters</button>
+        <div className="metric-card"><div className="metric-top">Lifetime bookings</div><strong>{rows.filter(booked).length}</strong><small>Confirmed, part-paid or paid orders</small></div>
+        <div className="metric-card"><div className="metric-top">Pending / draft</div><strong>{rows.filter(row => ['Pending', 'Draft'].includes(row.orderStatus)).length}</strong><small>Orders not yet confirmed</small></div>
+        <div className="metric-card"><div className="metric-top">Cancelled / refunded</div><strong>{rows.filter(row => ['Cancelled', 'Refunded'].includes(row.orderStatus)).length}</strong><small>Historical records retained</small></div>
+        <div className="metric-card"><div className="metric-top">Total records</div><strong>{rows.length}</strong><small>All-time customer orders</small></div>
       </div>
       <div className="toolbar" style={{ flexWrap: 'wrap', gap: 10 }}>
-        <div className="search-box"><Search size={16}/><input aria-label="Search Canva customers" placeholder="Search name, Gmail, phone or plan…" value={search} onChange={e => setSearch(e.target.value)}/></div>
-        <span className="muted small-text">{filtered.length} of {rows.length} records · All-time history</span>
+        <div className="search-box"><Search size={16}/><input aria-label="Search Canva customers" placeholder="Search name, Gmail or phone…" value={search} onChange={e => setSearch(e.target.value)}/></div>
+        <label className="muted small-text">Order status <select className="secondary-btn" value={status} onChange={e => setStatus(e.target.value)}>
+          <option value="All">All statuses</option>{statusOptions.map(s => <option key={s}>{s}</option>)}
+        </select></label>
+        <button className="secondary-btn" onClick={() => { setStatus('All'); setSearch('') }}>Clear filters</button>
+        <span className="muted small-text">{filtered.length} of {rows.length} records</span>
       </div>
       {notice && <p className="notice" role="status">{notice}</p>}
       {error && <p className="error-text" role="alert">{error}</p>}
       <div className="table-card">
         <table>
-          <thead><tr><th>CUSTOMER</th><th>GMAIL / EMAIL</th><th>PHONE / WHATSAPP</th><th>PLAN</th><th>PURCHASED</th><th>RENEWAL DUE</th><th>STATUS</th></tr></thead>
-          <tbody>{filtered.map(row => {
-            const s = recordStatus(row, today)
-            return <tr key={row.id}>
-              <td><b>{row.name}</b></td>
-              <td><div className="copy-cell"><span>{row.email || '—'}</span>{row.email && <button className="icon-btn" aria-label="Copy email" title="Copy email" onClick={() => void copy(row.email, 'Email')}><Copy size={14}/></button>}</div></td>
-              <td><div className="copy-cell"><span>{row.phone || '—'}</span>{row.phone && <button className="icon-btn" aria-label="Copy phone" title="Copy phone" onClick={() => void copy(row.phone, 'Phone')}><Copy size={14}/></button>}</div></td>
-              <td><b>{row.plan}</b><br/><span className="muted small-text">{row.packageName}</span></td>
-              <td>{displayDate(row.purchaseDate)}</td>
-              <td>{row.plan === 'Lifetime' ? 'No scheduled renewal' : row.renewalDate ? displayDate(row.renewalDate) : 'Not verified'}
-                {row.plan === 'Needs review' && row.sourceDate && <><br/><span className="muted small-text">Ledger date: {displayDate(row.sourceDate)} (unverified)</span></>}
-              </td>
-              <td><span className={'status-pill ' + statusClass(s)}>{s}</span>{s === 'Needs review' && row.note && <><br/><span className="muted small-text">{row.note}</span></>}</td>
-            </tr>
-          })}</tbody>
+          <thead><tr><th>CUSTOMER</th><th>GMAIL / EMAIL</th><th>PHONE / WHATSAPP</th><th>PLAN</th><th>PURCHASED</th><th>ORDER STATUS</th><th>EXPORT</th></tr></thead>
+          <tbody>{filtered.map(row => <tr key={row.id}>
+            <td><b>{row.name}</b></td>
+            <td><div className="copy-cell"><span>{row.email || '—'}</span>{row.email && <button className="icon-btn" aria-label="Copy email" title="Copy email" onClick={() => void copy(row.email, 'Email')}><Copy size={14}/></button>}</div></td>
+            <td><div className="copy-cell"><span>{row.phone || '—'}</span>{row.phone && <button className="icon-btn" aria-label="Copy phone" title="Copy phone" onClick={() => void copy(row.phone, 'Phone')}><Copy size={14}/></button>}</div></td>
+            <td><span className="status-pill status-active">Canva Lifetime</span></td>
+            <td>{displayDate(row.purchaseDate)}</td>
+            <td><span className={'status-pill ' + statusClass(row.orderStatus)}>{row.orderStatus}</span></td>
+            <td><button className="icon-btn" aria-label="Export customer to Excel" title="Export customer to Excel" disabled={busy} onClick={() => exportExcel([row], true)}><Download size={14}/></button></td>
+          </tr>)}</tbody>
         </table>
         {busy && <div className="empty-state" role="status">Loading all Canva customer records…</div>}
-        {!busy && !error && filtered.length === 0 && <div className="empty-state"><Users size={22}/><p>{rows.length ? 'No records match the selected filters.' : 'No Canva purchase or renewal records found.'}</p></div>}
+        {!busy && !error && filtered.length === 0 && <div className="empty-state"><Users size={22}/><p>{rows.length ? 'No records match the selected filters.' : 'No Canva customer records found.'}</p></div>}
       </div>
-      <p className="muted small-text" style={{ marginTop: 12 }}>Lifetime plans are identified by the recorded sale or catalogue label. Monthly renewal dates come from the existing renewal ledger; missing dates are never guessed. Records without a verified plan or date need review. Status uses Sri Lanka time.</p>
+      <p className="muted small-text" style={{ marginTop: 12 }}>Canva is provided as lifetime access. Historical orders and customer invitation details are retained; no recurring renewal or expiry date applies.</p>
     </section>
   )
 }
