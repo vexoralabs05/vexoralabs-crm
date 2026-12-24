@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Copy, Download, Search, Users, RefreshCw } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { downloadXlsx } from '../lib/export-xlsx'
+import {matchesRecord,exportScope} from '../lib/record-discovery'
 
 type Ledger = {
   id: string; order_id: string; customer_name: string; email: string;
@@ -151,7 +152,7 @@ export default function CanvaCustomersView() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
     return rows.filter(row => (status === 'All' || row.orderStatus === status) &&
-      (!q || [row.name, row.email, row.phone, row.orderStatus, 'Canva Lifetime'].join(' ').toLowerCase().includes(q)))
+      matchesRecord(q,[row.id,row.name,row.email,row.phone,row.orderStatus,'Canva Lifetime']))
   }, [rows, search, status])
 
   const maxPage=Math.max(1,Math.ceil(filtered.length/50)),currentPage=Math.min(page,maxPage),pageRows=filtered.slice((currentPage-1)*50,currentPage*50)
@@ -170,7 +171,7 @@ export default function CanvaCustomersView() {
       <div className="page-heading">
         <div><p className="eyebrow">DIGITAL CUSTOMER OPERATIONS</p><h1>Canva Customers</h1><p className="muted">All-time Canva Lifetime customer and invitation records.</p></div>
         <div className="analytics-actions">
-          <button className="secondary-btn" onClick={() => exportExcel()} disabled={busy || !!error || !filtered.length}><Download size={15}/> Export Excel</button>
+          <button className="secondary-btn" onClick={() => exportExcel()} disabled={busy || !!error || !filtered.length}><Download size={15}/> Export Excel ({filtered.length})</button>
           <button className="secondary-btn" onClick={() => void load()} disabled={busy}><RefreshCw size={15}/> Refresh</button>
         </div>
       </div>
@@ -186,7 +187,7 @@ export default function CanvaCustomersView() {
           <option value="All">All statuses</option>{statusOptions.map(s => <option key={s}>{s}</option>)}
         </select></label>
         <button className="secondary-btn" onClick={() => { setStatus('All'); setSearch('');setPage(1) }}>Clear filters</button>
-        <span className="muted small-text">{busy?'Loading…':error?'Partial records · refresh for complete totals':filtered.length+' of '+rows.length+' records'}</span>
+        <span className="muted small-text">{busy?'Loading…':error?'Partial records · refresh for complete totals':exportScope('All Canva lifetime records',filtered.length,'Purchase date (Colombo)')}</span>
       </div>
       {notice && <p className="notice" role="status">{notice}</p>}
       {error && <p className="error-text" role="alert">{error}</p>}
