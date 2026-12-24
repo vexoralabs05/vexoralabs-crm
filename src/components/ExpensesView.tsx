@@ -13,6 +13,9 @@ const categories=['SERVER','SOFTWARE','MARKETING','OPERATIONS','DELIVERY','OTHER
 const divisions=['VPN','DIGITAL','CLOTHING','OTHER']
 export default function ExpensesView({isSuperAdmin,canCreate,onSaved,initialOpen=false}:{isSuperAdmin:boolean;canCreate:boolean;onSaved:()=>Promise<void>;initialOpen?:boolean}){
  const [rows,setRows]=useState<Expense[]>([])
+ const [products,setProducts]=useState<Pick<Tables<'products'>,'id'|'name'|'division'|'is_active'>[]>([])
+ const [productId,setProductId]=useState('')
+ const [productError,setProductError]=useState('')
  const [month,setMonth]=useState(today().slice(0,7))
  const [open,setOpen]=useState(initialOpen&&canCreate)
  const [editing,setEditing]=useState<Expense|null>(null)
@@ -40,9 +43,10 @@ export default function ExpensesView({isSuperAdmin,canCreate,onSaved,initialOpen
   setLoading(false)
  },[month])
  useEffect(()=>{void load()},[load])
+ useEffect(()=>{let active=true;void(async()=>{try{const all:typeof products=[];for(let n=0;;n+=500){const {data,error}=await supabase.from('products').select('id,name,division,is_active').order('name').order('id').range(n,n+499);if(error)throw error;all.push(...(data??[]));if(!data||data.length<500)break}if(active)setProducts(all)}catch{if(active)setProductError('Product list unavailable. Existing product link is retained unless you clear it.')}})();return()=>{active=false}},[])
  const begin=(x:Expense|null)=>{
   if(busy|| (x?!isSuperAdmin:!canCreate))return
-  setEditing(x);setDescription(x?.description??'');setAmount(x?String(x.amount):'')
+  setEditing(x);setProductId(x?.product_id??'');setDescription(x?.description??'');setAmount(x?String(x.amount):'')
   setDate(x?.expense_date??today());setCategory(x?.category??'SERVER');setDivision(x?.division??'VPN')
   setVendor(x?.vendor??'');setStatus(x?.payment_status??'PAID');setFee(x?.transfer_fee??EXPENSE_TRANSFER_FEE);setError('');setNotice('');setOpen(true)
   window.scrollTo({top:0,behavior:'smooth'})
@@ -56,8 +60,8 @@ export default function ExpensesView({isSuperAdmin,canCreate,onSaved,initialOpen
   setBusy(true);setError('');setNotice('')
   try{
    const result=editing
-    ? await supabase.rpc('edit_expense_with_fee',{p_expense_id:editing.id,p_expected_updated_at:editing.updated_at,p_description:description.trim(),p_amount:n,p_expense_date:date,p_category:category,p_division:division,p_vendor:vendor.trim(),p_payment_status:status,p_transfer_fee:fee})
-    : await supabase.rpc('create_expense_with_fee',{p_expense_number:expenseCode(),p_category:category,p_division:division,p_description:description.trim(),p_amount:n,p_expense_date:date,p_vendor:vendor.trim(),p_is_paid:status==='PAID',p_transfer_fee:fee})
+    ? await supabase.rpc('edit_expense_with_product',{p_expense_id:editing.id,p_expected_updated_at:editing.updated_at,p_description:description.trim(),p_amount:n,p_expense_date:date,p_category:category,p_division:division,p_vendor:vendor.trim(),p_payment_status:status,p_transfer_fee:fee,p_product_id:productId||null})
+    : await supabase.rpc('create_expense_with_product',{p_expense_number:expenseCode(),p_category:category,p_division:division,p_description:description.trim(),p_amount:n,p_expense_date:date,p_vendor:vendor.trim(),p_is_paid:status==='PAID',p_transfer_fee:fee,p_product_id:productId||null})
    if(result.error)throw new Error(result.error.message)
    setNotice(editing?'Expense updated successfully.':'Expense added successfully.')
    setOpen(false);setEditing(null)
@@ -76,7 +80,8 @@ export default function ExpensesView({isSuperAdmin,canCreate,onSaved,initialOpen
    <label>Base amount (LKR)<input type="number" min="0.01" step="0.01" max="999999999999.99" value={amount} onChange={e=>setAmount(e.target.value)} required disabled={busy||historic}/></label>
    <label>Expense date<input type="date" value={date} onChange={e=>setDate(e.target.value)} required disabled={busy||historic}/></label>
    <label>Category<select value={category} onChange={e=>setCategory(e.target.value)} disabled={busy}>{categories.map(v=><option key={v} value={v}>{v}</option>)}</select></label>
-   <label>Division<select value={division} onChange={e=>setDivision(e.target.value)} disabled={busy}>{divisions.map(v=><option key={v} value={v}>{v}</option>)}</select></label>
+   <label>Division<select value={division} onChange={e=>setDivision(e.target.value)} disabled={busy||Boolean(productId)}>{divisions.map(v=><option key={v} value={v}>{v}</option>)}</select></label>
+   <label>Related product (optional)<select value={productId} onChange={e=>{const id=e.target.value;setProductId(id);const product=products.find(p=>p.id===id);if(product)setDivision(product.division)}} disabled={busy}><option value="">Shared / unassigned expense</option>{productId&&!products.some(p=>p.id===productId)&&<option value={productId}>Existing linked product</option>}{products.map(p=><option key={p.id} value={p.id}>{p.name} · {p.division}{!p.is_active?' (archived)':''}</option>)}</select><small className="muted">Select only when this cost directly belongs to that product. Salary and shared costs stay unassigned.</small>{productError&&<small className="muted">{productError}</small>}</label>
    <label>Vendor (optional)<input value={vendor} onChange={e=>setVendor(e.target.value)} placeholder="Supplier" disabled={busy}/></label>
    <label>Payment status<select value={status} onChange={e=>setStatus(e.target.value)} disabled={busy||historic}><option value="PAID">Paid</option><option value="UNPAID">Unpaid</option>{historic&&<option value={status}>{status}</option>}</select></label>
    <label className="check-label"><input type="checkbox" checked={fee===EXPENSE_TRANSFER_FEE} onChange={e=>setFee(e.target.checked?EXPENSE_TRANSFER_FEE:0)} disabled={busy||historic}/> Add LKR 25 transfer fee</label><div className="panel" style={{padding:'12px',minWidth:0}}><small className="muted">Expense total</small><h3>{money(Number(amount||0)+fee)}</h3><small>Base {money(Number(amount||0))} + fee {money(fee)}</small></div>
@@ -84,7 +89,7 @@ export default function ExpensesView({isSuperAdmin,canCreate,onSaved,initialOpen
    {error&&<p className="error-text" role="alert">{error}</p>}
    <div className="form-actions"><button type="button" className="secondary-btn" disabled={busy} onClick={close}>Cancel</button><button className="primary-btn" disabled={busy}>{busy?'Saving…':editing?'Save changes':'Save expense'}</button></div>
   </form>}
-  <div className="table-card"><table><thead><tr><th>EXPENSE</th><th>DATE</th><th>CATEGORY</th><th>DIVISION</th><th>STATUS</th><th>TOTAL WITH FEE</th>{isSuperAdmin&&<th>ACTIONS</th>}</tr></thead>
-  <tbody>{rows.map(x=><tr key={x.id}><td><div className="product-name"><div className="table-icon"><Wallet size={15}/></div><div><b>{x.description}</b><small>{x.expense_number}</small></div></div></td><td>{new Date(x.expense_date+'T00:00:00').toLocaleDateString()}</td><td>{x.category}</td><td>{x.division}</td><td><span className={`status-pill ${x.payment_status==='PAID'?'status-active':'status-muted'}`}>{x.payment_status}</span></td><td><b>{money(Number(x.amount)+(x.payment_status==='VOIDED'?0:(x.transfer_fee??EXPENSE_TRANSFER_FEE)))}</b>{x.payment_status!=='VOIDED'&&<small className="muted" style={{display:'block'}}>{money(Number(x.amount))} + {money(x.transfer_fee??EXPENSE_TRANSFER_FEE)} fee</small>}</td>{isSuperAdmin&&<td><button type="button" className="secondary-btn compact" disabled={busy} onClick={()=>begin(x)} aria-label={'Edit '+x.description}><Pencil size={13}/> Edit</button></td>}</tr>)}</tbody></table>{!loading&&rows.length===0&&<div className="empty-state">No expenses recorded for {month}.</div>}</div>
+  <div className="table-card"><table><thead><tr><th>EXPENSE</th><th>DATE</th><th>CATEGORY</th><th>DIVISION</th><th>RELATED PRODUCT</th><th>STATUS</th><th>TOTAL WITH FEE</th>{isSuperAdmin&&<th>ACTIONS</th>}</tr></thead>
+  <tbody>{rows.map(x=><tr key={x.id}><td><div className="product-name"><div className="table-icon"><Wallet size={15}/></div><div><b>{x.description}</b><small>{x.expense_number}</small></div></div></td><td>{new Date(x.expense_date+'T00:00:00').toLocaleDateString()}</td><td>{x.category}</td><td>{x.division}</td><td>{x.product_id?(products.find(p=>p.id===x.product_id)?.name??'Linked product'):'Shared / unassigned'}</td><td><span className={`status-pill ${x.payment_status==='PAID'?'status-active':'status-muted'}`}>{x.payment_status}</span></td><td><b>{money(Number(x.amount)+(x.payment_status==='VOIDED'?0:(x.transfer_fee??EXPENSE_TRANSFER_FEE)))}</b>{x.payment_status!=='VOIDED'&&<small className="muted" style={{display:'block'}}>{money(Number(x.amount))} + {money(x.transfer_fee??EXPENSE_TRANSFER_FEE)} fee</small>}</td>{isSuperAdmin&&<td><button type="button" className="secondary-btn compact" disabled={busy} onClick={()=>begin(x)} aria-label={'Edit '+x.description}><Pencil size={13}/> Edit</button></td>}</tr>)}</tbody></table>{!loading&&rows.length===0&&<div className="empty-state">No expenses recorded for {month}.</div>}</div>
  </section>
 }

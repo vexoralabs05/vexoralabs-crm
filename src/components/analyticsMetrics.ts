@@ -17,7 +17,7 @@ export const validExpense=(row:{payment_status:string})=>row.payment_status!=='V
 type Order={id:string;order_date:string;total_amount:number;status:string;customer_id:string|null}
 type Payment={id:string;amount:number;payment_date:string;status:string;order_id?:string}
 type Refund={id:string;amount:number;refund_date:string;status:string;order_id?:string}
-type Expense={id:string;amount:number;expense_date:string;payment_status:string;division:string;category:string;transfer_fee?:number|null}
+type Expense={id:string;amount:number;expense_date:string;payment_status:string;division:string;category:string;transfer_fee?:number|null;product_id?:string|null}
 type CostPayment={id:string;amount:number;occurred_on:string;expense_transfer_fee?:number|null}
 type Customer={id:string;created_at:string}
 type Line={id:string;order_id:string;product_id:string|null;item_name:string;division:string;quantity:number;unit_cost:number|null;line_total:number;price_id?:string|null;sku_snapshot?:string|null;unit_price?:number}
@@ -25,7 +25,7 @@ type Subscription={id:string;status:string;expiry_date:string}
 type CatalogProduct={id:string;name:string;sku:string;division:string;is_active:boolean}
 type VpnPriceMeta={id:string;product_id:string;label:string;data_allowance:string|null}
 type VpnSubscriptionMeta={order_item_id:string|null;plan_name:string;notes:string|null;data_allowance:string|null}
-export type ProductSalesData={orders:Order[];payments:Payment[];refunds:Refund[];items:Line[];catalogProducts?:CatalogProduct[];vpnPrices?:VpnPriceMeta[];vpnSubscriptions?:VpnSubscriptionMeta[]}
+export type ProductSalesData={orders:Order[];payments:Payment[];refunds:Refund[];items:Line[];catalogProducts?:CatalogProduct[];vpnPrices?:VpnPriceMeta[];vpnSubscriptions?:VpnSubscriptionMeta[];expenses?:Expense[]}
 export const emptyProductSales:ProductSalesData={orders:[],payments:[],refunds:[],items:[],catalogProducts:[]}
 export type AnalyticsData=ProductSalesData&{expenses:Expense[];costPayments:CostPayment[];customers:Customer[];subscriptions:Subscription[]}
 export const emptyAnalytics:AnalyticsData={...emptyProductSales,expenses:[],costPayments:[],customers:[],subscriptions:[]}
@@ -46,11 +46,12 @@ async function paged<T>(query:(from:number,to:number)=>PromiseLike<QueryPage<T>>
 // to a sale from an earlier month, so fetch only its linked order and stored item snapshots.
 export async function loadProductSales(period:Period):Promise<ProductSalesData>{
   const {start,end}=period
-  const [periodOrders,payments,refunds,catalogProducts]=await Promise.all([
+  const [periodOrders,payments,refunds,catalogProducts,expenses]=await Promise.all([
     paged<Order>((a,b)=>supabase.from('orders').select('id,order_date,total_amount,status,customer_id').gte('order_date',start).lt('order_date',end).order('id').range(a,b)),
     paged<Payment>((a,b)=>supabase.from('payments').select('id,amount,payment_date,status,order_id').gte('payment_date',start).lt('payment_date',end).order('id').range(a,b)),
     paged<Refund>((a,b)=>supabase.from('refunds').select('id,amount,refund_date,status,order_id').gte('refund_date',start).lt('refund_date',end).order('id').range(a,b)),
-    paged<CatalogProduct>((a,b)=>supabase.from('products').select('id,name,sku,division,is_active').order('id').range(a,b))
+    paged<CatalogProduct>((a,b)=>supabase.from('products').select('id,name,sku,division,is_active').order('id').range(a,b)),
+    paged<Expense>((a,b)=>supabase.from('expenses').select('id,amount,expense_date,payment_status,division,category,transfer_fee,product_id').gte('expense_date',start).lt('expense_date',end).order('id').range(a,b))
   ])
   const activityIds=new Set([...payments.filter(p=>p.status==='RECEIVED').map(p=>p.order_id),...refunds.filter(r=>r.status==='COMPLETED').map(r=>r.order_id)].filter((id):id is string=>Boolean(id)))
   const orders=[...periodOrders]
@@ -75,18 +76,17 @@ export async function loadProductSales(period:Period):Promise<ProductSalesData>{
     (async()=>{for(let i=0;i<priceIds.length;i+=100)vpnPrices.push(...await paged<VpnPriceMeta>((a,b)=>supabase.from('product_prices').select('id,product_id,label,data_allowance').in('id',priceIds.slice(i,i+100)).order('id').range(a,b)))})(),
     (async()=>{const ids=vpnItems.map(x=>x.id);for(let i=0;i<ids.length;i+=100)vpnSubscriptions.push(...await paged<VpnSubscriptionMeta>((a,b)=>supabase.from('subscriptions').select('order_item_id,plan_name,notes,data_allowance').in('order_item_id',ids.slice(i,i+100)).order('id').range(a,b)))})()
   ])
-  return {orders,payments,refunds,items,catalogProducts,vpnPrices,vpnSubscriptions}
+  return {orders,payments,refunds,items,catalogProducts,vpnPrices,vpnSubscriptions,expenses}
 }
 export async function loadAnalytics(period:Period, includeSubscriptions=true):Promise<AnalyticsData>{
   const {start,end}=period
-  const [productData,expenses,costPayments,customers,subscriptions]=await Promise.all([
+  const [productData,costPayments,customers,subscriptions]=await Promise.all([
     loadProductSales(period),
-    paged<Expense>((a,b)=>supabase.from('expenses').select('id,amount,expense_date,payment_status,division,category,transfer_fee').gte('expense_date',start).lt('expense_date',end).order('id').range(a,b)),
     paged<CostPayment>((a,b)=>supabase.from('financial_transactions').select('id,amount,occurred_on,expense_transfer_fee').eq('event_type','EXPENSE_PAID').eq('source_table','expenses').like('event_key','EXPENSE_PAID:%').gte('occurred_on',start).lt('occurred_on',end).order('id').range(a,b)),
     paged<Customer>((a,b)=>supabase.from('customers').select('id,created_at').lt('created_at',localMidnightUtc(end)).order('id').range(a,b)),
     includeSubscriptions?paged<Subscription>((a,b)=>supabase.from('subscriptions').select('id,status,expiry_date').order('id').range(a,b)):Promise.resolve([])
   ])
-  return {...productData,expenses,costPayments,customers,subscriptions}
+  return {...productData,expenses:productData.expenses??[],costPayments,customers,subscriptions}
 }
 const total=<T,>(rows:T[],value:(row:T)=>number)=>rows.reduce((sum,row)=>sum+Number(value(row)||0),0)
 export function summarize(data:AnalyticsData,period:Period) {
@@ -158,7 +158,7 @@ export function deltaLabel(current:number,previous:number) {
 
 // Product attribution uses immutable sales snapshots, never today's catalogue prices.
 type ProductIdentity={key:string;name:string;division:string;active?:boolean}
-export type ProductSalesRow=ProductIdentity&{booked:number;units:number;orders:number;received:number;refunds:number;netCash:number;allocatedOrders:number;variants:{key:string;name:string;unitPrice:number|null;units:number;gross:number}[]}
+export type ProductSalesRow=ProductIdentity&{directExpenses:number;directFees:number;provisionalProfit:number;booked:number;units:number;orders:number;received:number;refunds:number;netCash:number;allocatedOrders:number;variants:{key:string;name:string;unitPrice:number|null;units:number;gross:number}[]}
 const cents=(value:number)=>Math.round(Number(value||0)*100)
 const fromCents=(value:number)=>value/100
 function allocate(totalCents:number,weights:number[]):number[]|null{
@@ -174,7 +174,7 @@ function allocate(totalCents:number,weights:number[]):number[]|null{
   return entries.map(x=>x.cents*sign)
 }
 export function productSalesSummary(data:ProductSalesData,period:Period){
-  type Working=ProductIdentity&{booked:number;units:number;orders:number;received:number;refunds:number;allocatedOrders:number;variants:Map<string,{key:string;name:string;unitPrice:number|null;units:number;gross:number}>}
+  type Working=ProductIdentity&{directExpenses:number;directFees:number;booked:number;units:number;orders:number;received:number;refunds:number;allocatedOrders:number;variants:Map<string,{key:string;name:string;unitPrice:number|null;units:number;gross:number}>}
   const rows=new Map<string,Working>()
   const catalog=data.catalogProducts??[]
   const byId=new Map(catalog.map(p=>[p.id,p]))
@@ -189,7 +189,7 @@ export function productSalesSummary(data:ProductSalesData,period:Period){
   const row=(id:ProductIdentity)=>{
     const existing=rows.get(id.key)
     if(existing)return existing
-    const next={...id,booked:0,units:0,orders:0,received:0,refunds:0,allocatedOrders:0,variants:new Map<string,{key:string;name:string;unitPrice:number|null;units:number;gross:number}>()}
+    const next={...id,directExpenses:0,directFees:0,booked:0,units:0,orders:0,received:0,refunds:0,allocatedOrders:0,variants:new Map<string,{key:string;name:string;unitPrice:number|null;units:number;gross:number}>()}
     rows.set(id.key,next);return next
   }
   for(const p of catalog)row({key:p.id,name:p.name,division:p.division,active:p.is_active})
@@ -235,6 +235,15 @@ export function productSalesSummary(data:ProductSalesData,period:Period){
     const amount=cents(r.amount);totalRefunds+=amount;const id=uniqueProduct(r.order_id)
     if(id)row(id).refunds+=amount;else unallocatedRefunds+=amount
   }
-  const results:ProductSalesRow[]=[...rows.values()].map(x=>({...x,booked:fromCents(x.booked),received:fromCents(x.received),refunds:fromCents(x.refunds),netCash:fromCents(x.received-x.refunds),variants:[...x.variants.values()].map(v=>({...v,gross:fromCents(v.gross)})).sort((a,b)=>b.gross-a.gross)})).sort((a,b)=>b.booked-a.booked||b.units-a.units||a.name.localeCompare(b.name))
-  return {rows:results,leaderBySales:results.find(x=>x.orders>0&&x.booked>0),leaderByUnits:[...results].filter(x=>x.units>0).sort((a,b)=>b.units-a.units||b.booked-a.booked)[0],unallocatedBooked:fromCents(unallocatedBooked),unallocatedCash:fromCents(unallocatedCash),unallocatedRefunds:fromCents(unallocatedRefunds),allocatedOrderCount,totalBooked:fromCents(totalBooked),totalCash:fromCents(totalCash),totalRefunds:fromCents(totalRefunds)}
+  let sharedExpenseTotal=0,sharedExpenseFees=0,totalDirectExpenses=0
+  for(const expense of data.expenses??[]){
+    if(!within(expense.expense_date,period)||!validExpense(expense))continue
+    const fee=cents(transferFee(expense.transfer_fee)),amount=cents(expense.amount)+fee
+    if(!expense.product_id){sharedExpenseTotal+=amount;sharedExpenseFees+=fee;continue}
+    const product=byId.get(expense.product_id)
+    const linked=row({key:expense.product_id,name:product?.name??'Linked product (catalogue unavailable)',division:product?.division??expense.division,active:product?.is_active})
+    linked.directExpenses+=amount;linked.directFees+=fee;totalDirectExpenses+=amount
+  }
+  const results:ProductSalesRow[]=[...rows.values()].map(x=>({...x,booked:fromCents(x.booked),received:fromCents(x.received),refunds:fromCents(x.refunds),netCash:fromCents(x.received-x.refunds),directExpenses:fromCents(x.directExpenses),directFees:fromCents(x.directFees),provisionalProfit:fromCents(x.booked-x.directExpenses-x.refunds),variants:[...x.variants.values()].map(v=>({...v,gross:fromCents(v.gross)})).sort((a,b)=>b.gross-a.gross)})).sort((a,b)=>b.booked-a.booked||b.units-a.units||a.name.localeCompare(b.name))
+  return {rows:results,sharedExpenseTotal:fromCents(sharedExpenseTotal),sharedExpenseFees:fromCents(sharedExpenseFees),totalDirectExpenses:fromCents(totalDirectExpenses),leaderBySales:results.find(x=>x.orders>0&&x.booked>0),leaderByUnits:[...results].filter(x=>x.units>0).sort((a,b)=>b.units-a.units||b.booked-a.booked)[0],unallocatedBooked:fromCents(unallocatedBooked),unallocatedCash:fromCents(unallocatedCash),unallocatedRefunds:fromCents(unallocatedRefunds),allocatedOrderCount,totalBooked:fromCents(totalBooked),totalCash:fromCents(totalCash),totalRefunds:fromCents(totalRefunds)}
 }
