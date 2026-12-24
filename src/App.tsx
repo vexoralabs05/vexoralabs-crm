@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
-  Activity, ArrowUpRight, Bell, Box, BriefcaseBusiness,
+  Activity, ArrowUpRight, Box, BriefcaseBusiness,
   ChartNoAxesCombined, ChevronDown, CircleDollarSign, Clock3, CreditCard,
   LayoutDashboard, LogOut, Menu, Package, Plus, Search, Settings, ShieldCheck,
   ShoppingBag, Users, Wallet, Wifi, X,
@@ -13,6 +13,9 @@ import type { Tables } from './types/database'
 import CustomersView from './components/CustomersView'
 import SalesView from './components/SalesView'
 import ExpensesView from './components/ExpensesView'
+import OwnerOverview from './components/OwnerOverview'
+import RenewalAlerts from './components/RenewalAlerts'
+import { EXPENSE_TRANSFER_FEE } from './lib/overview-finance'
 import FinanceView from './components/FinanceView'
 import VpnImportView from './components/VpnImportView'
 import AnalyticsView from './components/AnalyticsView'
@@ -85,6 +88,8 @@ function App() {
   const [authError, setAuthError] = useState('')
   const [section, setSection] = useState<Section>('Overview')
   const [mobileNav, setMobileNav] = useState(false)
+  const [openSale,setOpenSale]=useState(false)
+  const [openExpense,setOpenExpense]=useState(false)
   const [revenue, setRevenue] = useState(0)
   const [expenses, setExpenses] = useState(0)
   const [customers, setCustomers] = useState(0)
@@ -122,11 +127,12 @@ function App() {
     const [year, monthNumber] = businessDate.slice(0,7).split('-').map(Number)
     const monthFrom = new Date(Date.UTC(year, monthNumber - 1, 1)).toISOString().slice(0,10)
     const monthTo = new Date(Date.UTC(year, monthNumber, 1)).toISOString().slice(0,10)
+    const owner=profile?.role==='CEO' && CEO_EMAILS.includes((session.user.email??'').toLowerCase())
     const [orders, expenseRows, customerRows, subscriptionRows, productRows, priceRows] = await Promise.all([
-      supabase.from('orders').select('total_amount,status').gte('order_date',monthFrom).lt('order_date',monthTo),
-      supabase.from('expenses').select('amount,payment_status').gte('expense_date',monthFrom).lt('expense_date',monthTo),
+      owner?Promise.resolve({data:[],error:null}):supabase.from('orders').select('total_amount,status').gte('order_date',monthFrom).lt('order_date',monthTo),
+      owner?Promise.resolve({data:[],error:null}):supabase.from('expenses').select('amount,payment_status,transfer_fee').gte('expense_date',monthFrom).lt('expense_date',monthTo),
       supabase.from('customers').select('id', { count: 'exact', head: true }),
-      supabase.from('subscriptions').select('id', { count: 'exact', head: true }).eq('status', 'ACTIVE'),
+      supabase.from('subscriptions').select('id', { count: 'exact', head: true }).eq('status', 'ACTIVE').gte('expiry_date',businessDate).lte('start_date',businessDate),
       supabase.from('products').select('*').order('created_at', { ascending: false }),
       supabase.from('product_prices').select('*').eq('is_active', true).order('amount'),
     ])
@@ -135,13 +141,13 @@ function App() {
       setRevenue(valid.reduce((sum, row) => sum + Number(row.total_amount), 0))
       setSalesCount(valid.length)
     }
-    if (!expenseRows.error) setExpenses((expenseRows.data ?? []).filter(row => row.payment_status === 'PAID').reduce((sum, row) => sum + Number(row.amount), 0))
+    if (!expenseRows.error) setExpenses((expenseRows.data ?? []).filter(row => row.payment_status === 'PAID').reduce((sum, row) => sum + Number(row.amount)+(row.transfer_fee??EXPENSE_TRANSFER_FEE), 0))
     if (!customerRows.error) setCustomers(customerRows.count ?? 0)
     if (!subscriptionRows.error) setSubscriptions(subscriptionRows.count ?? 0)
     if (!productRows.error) setProducts(productRows.data ?? [])
     if (!priceRows.error) setPrices(priceRows.data ?? [])
     setLoading(false)
-  }, [session, businessDate])
+  }, [session, businessDate, profile?.role])
 
   useEffect(() => {
     let alive = true
@@ -196,26 +202,26 @@ function App() {
     <aside className={`sidebar ${mobileNav ? 'sidebar-open' : ''}`}>
       <div className="sidebar-brand"><img className="brand-logo brand-logo-small" src="/vex.jpg" alt="VEXORA LABS" /><div><strong>VEXORA</strong><small>LABS · BUSINESS OS</small></div><button className="icon-btn close-nav" onClick={() => setMobileNav(false)}><X size={18}/></button></div>
       <div className="workspace-switch"><div className="workspace-icon"><BriefcaseBusiness size={16}/></div><div><b>VEXORA LABS</b><small>Primary workspace</small></div><ChevronDown size={15}/></div>
-      <nav className="side-nav">
+      <nav className="side-nav" aria-label="Workspace navigation">
         {groups.map(group => <div className="nav-group" key={group}><p>{group}</p>{visibleNavigation.filter(item => item.group === group).map(item => {
           const Icon = item.icon
-          return <button key={item.label} className={`nav-item ${section === item.label ? 'active' : ''}`} onClick={() => { setSection(item.label); setMobileNav(false) }}><Icon size={17}/><span>{item.label}</span>{item.label === 'VPN Subscriptions' && <i className="nav-count">{subscriptions}</i>}</button>
+          return <button key={item.label} className={`nav-item ${section === item.label ? 'active' : ''}`} aria-current={section===item.label?'page':undefined} onClick={() => { setOpenSale(false);setOpenExpense(false);setSection(item.label); setMobileNav(false) }}><Icon size={17}/><span>{item.label}</span>{item.label === 'VPN Subscriptions' && <i className="nav-count">{subscriptions}</i>}</button>
         })}</div>)}
       </nav>
       <div className="sidebar-bottom"><div className="secure-note"><ShieldCheck size={16}/><div><b>Secure workspace</b><small>Supabase protected</small></div></div><button className="profile-row" onClick={signOut}>{(() => { const photo = (session?.user.email ?? '').toLowerCase() === 'shenolperera5@gmail.com' ? '/shenol.jpg' : (session?.user.email ?? '').toLowerCase() === 'thenulvidusitha10@gmail.com' ? '/thenul.jpg' : ''; return photo ? <img className="avatar avatar-photo" src={photo} alt={profile.display_name}/> : <div className="avatar">{profile.display_name.slice(0,1).toUpperCase()}</div> })()}<div className="profile-meta"><b>{profile.display_name}</b><small>{isCEO ? 'SUPER ADMIN' : profile.role}</small></div><LogOut size={16}/></button></div>
     </aside>
 
     <main className="main-area">
-      <header className="topbar"><div className="top-left"><button className="icon-btn mobile-menu" onClick={() => setMobileNav(true)}><Menu size={20}/></button><div className="crumb">Workspace <span>/</span> {section}</div></div><div className="top-actions"><div className="live-status"><i/> LIVE DATA</div><button className="icon-btn" title="Notifications"><Bell size={18}/></button>{(() => { const photo = (session?.user.email ?? '').toLowerCase() === 'shenolperera5@gmail.com' ? '/shenol.jpg' : (session?.user.email ?? '').toLowerCase() === 'thenulvidusitha10@gmail.com' ? '/thenul.jpg' : ''; return photo ? <img className="top-avatar top-avatar-photo" src={photo} alt={profile.display_name}/> : <div className="top-avatar">{profile.display_name.slice(0,1).toUpperCase()}</div> })()}</div></header>
+      <header className="topbar"><div className="top-left"><button className="icon-btn mobile-menu" aria-label="Open navigation" aria-expanded={mobileNav} onClick={() => setMobileNav(true)}><Menu size={20}/></button><div className="crumb">Workspace <span>/</span> {section}</div></div><div className="top-actions"><div className="live-status"><i/> LIVE DATA</div>{(isCEO || adminPermissions.vpn_subscriptions?.view===true) && <RenewalAlerts businessDate={businessDate} dismissalKey={session.user.id} compact onOpen={()=>{setSection('VPN Subscriptions');setMobileNav(false)}}/>}{(() => { const photo = (session?.user.email ?? '').toLowerCase() === 'shenolperera5@gmail.com' ? '/shenol.jpg' : (session?.user.email ?? '').toLowerCase() === 'thenulvidusitha10@gmail.com' ? '/thenul.jpg' : ''; return photo ? <img className="top-avatar top-avatar-photo" src={photo} alt={profile.display_name}/> : <div className="top-avatar">{profile.display_name.slice(0,1).toUpperCase()}</div> })()}</div></header>
       <div className="page-content">
-        {section === 'Overview' && <Dashboard revenue={revenue} expenses={expenses} customers={customers} subscriptions={subscriptions} salesCount={salesCount} loading={loading} month={businessDate.slice(0,7)} onRefresh={loadWorkspace} />}
+        {section === 'Overview' && (isCEO?<OwnerOverview today={businessDate} name={profile.display_name} customers={customers} subscriptions={subscriptions} onNewSale={()=>{setOpenSale(true);setSection('Sales & Orders')}} onNewExpense={()=>{setOpenExpense(true);setSection('Expenses')}} onAnalytics={()=>setSection('Analytics')} onFinance={()=>setSection('Finance')}/>:<Dashboard revenue={revenue} expenses={expenses} customers={customers} subscriptions={subscriptions} salesCount={salesCount} loading={loading} month={businessDate.slice(0,7)} onRefresh={loadWorkspace}/>) }
         {section === 'Products' && <section className="content-section"><div className="page-heading"><div><p className="eyebrow">CATALOGUE MANAGEMENT</p><h1>Products</h1><p className="muted">Manage your services, packages and selling prices.</p></div>{canCreateProduct && <button className="primary-btn" onClick={() => { setEditingProduct(null); setShowProduct(true) }}><Plus size={17}/> Add product</button>}</div><div className="toolbar"><div className="search-box"><Search size={16}/><input placeholder="Search products…" value={search} onChange={e => setSearch(e.target.value)}/></div><span className="muted small-text">{products.length} products</span></div><div className="table-card"><table><thead><tr><th>PRODUCT</th><th>DIVISION</th><th>COST</th><th>SELLING PRICES</th><th>STATUS</th>{canUpdateProduct && <th>ACTIONS</th>}</tr></thead><tbody>{filteredProducts.map(product => <tr key={product.id}><td><div className="product-name"><div className="table-icon"><Box size={16}/></div><div><b>{product.name}</b><small>{product.sku}</small></div></div></td><td><span className="pill">{product.division}</span></td><td>{product.unit_cost == null ? <span className="muted">Not set</span> : money(Number(product.unit_cost))}</td><td><div className="price-chips">{prices.filter(price => price.product_id === product.id).map(price => <span key={price.id}>{price.label}: <b>{money(Number(price.amount))}</b></span>)}</div></td><td><span className={`status-pill ${product.is_active ? 'status-active' : 'status-muted'}`}>{product.is_active ? 'Active' : 'Inactive'}</span></td>{canUpdateProduct && <td><div className="row-actions"><button className="secondary-btn compact" onClick={() => { setEditingProduct(product); setShowProduct(true) }}>Edit</button><button className="secondary-btn compact" onClick={async () => { await supabase.from('products').update({is_active:!product.is_active}).eq('id',product.id); void loadWorkspace() }}>{product.is_active ? 'Archive' : 'Restore'}</button></div></td>}</tr>)}</tbody></table>{filteredProducts.length === 0 && <div className="empty-state">No products found.</div>}</div></section>}
-        {section === 'Sales & Orders' && <SalesView isSuperAdmin={isCEO}/>}
+        {section === 'Sales & Orders' && <SalesView isSuperAdmin={isCEO} initialOpen={openSale} canCreate={isCEO || adminPermissions.sales_orders?.create === true} onSaved={loadWorkspace}/>}
         {section === 'Customers' && <CustomersView/>}
         {section === 'Canva Customers' && <CanvaCustomersView/>}
-        {section === 'VPN Subscriptions' && <VpnImportView/>}
+        {section === 'VPN Subscriptions' && <VpnImportView businessDate={businessDate}/>}
         {section === 'Finance' && <FinanceView/>}
-        {section === 'Expenses' && <ExpensesView isSuperAdmin={isCEO} canCreate={isCEO || adminPermissions.expenses?.create === true} onSaved={loadWorkspace}/>}
+        {section === 'Expenses' && <ExpensesView isSuperAdmin={isCEO} initialOpen={openExpense} canCreate={isCEO || adminPermissions.expenses?.create === true} onSaved={loadWorkspace}/>}
         {section === 'Analytics' && <AnalyticsView/>}
         {section === 'Activity Log' && <ActivityLogView/>}
         {section === 'Settings' && isCEO && <SettingsView/>}
@@ -232,7 +238,7 @@ function Dashboard({ revenue, expenses, customers, subscriptions, salesCount, lo
   const net = revenue - expenses
   const cards = [
     { label: 'Total revenue', value: money(revenue), sub: `${salesCount} recorded orders`, icon: CircleDollarSign, tone: 'red' },
-    { label: 'Operating expenses', value: money(expenses), sub: 'Paid expenses', icon: Wallet, tone: 'orange' },
+    { label: 'Operating expenses', value: money(expenses), sub: 'Paid expenses including fees', icon: Wallet, tone: 'orange' },
     { label: 'Provisional result', value: money(net), sub: 'Revenue less recorded expenses', icon: ChartNoAxesCombined, tone: net >= 0 ? 'green' : 'orange' },
     { label: 'Active customers', value: customers.toLocaleString(), sub: `${subscriptions} active VPN subscriptions`, icon: Users, tone: 'blue' },
   ]

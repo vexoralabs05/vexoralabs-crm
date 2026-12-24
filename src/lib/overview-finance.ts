@@ -1,8 +1,9 @@
 // Financial figures are expressed in LKR; calculate using integer cents.
+export const EXPENSE_TRANSFER_FEE = 25
 export type MoneyRow = { amount: number }
-export type FinanceEvent = MoneyRow & { occurred_on: string; event_type: string }
+export type FinanceEvent = MoneyRow & { occurred_on: string; event_type: string; expense_transfer_fee?:number|null }
 export type OrderTotal = { order_date:string; total_amount:number; status:string }
-export type ExpenseTotal = MoneyRow & { expense_date:string; payment_status:string }
+export type ExpenseTotal = MoneyRow & { expense_date:string; payment_status:string; transfer_fee?:number|null }
 export type RefundTotal = MoneyRow & { refund_date:string; status:string }
 export type Baseline = { opening_date:string; opening_amount:number|null; bank_as_of:string; bank_balance:number|null; prior_result:number|null }
 const cents=(n:number)=>Math.round(Number(n)*100)
@@ -12,13 +13,16 @@ export function periodSummary(orders:OrderTotal[],expenses:ExpenseTotal[],refund
  const validOrders=orders.filter(x=>inside(x.order_date,from,to)&&!['DRAFT','CANCELLED'].includes(x.status))
  const costs=expenses.filter(x=>inside(x.expense_date,from,to)&&x.payment_status!=='VOIDED')
  const booked=sum(validOrders,x=>x.total_amount)
- const accrued=sum(costs,x=>x.amount)
+ const accruedBase=sum(costs,x=>x.amount)
+ const accruedFees=sum(costs,x=>x.transfer_fee??EXPENSE_TRANSFER_FEE)
+ const accrued=(cents(accruedBase)+cents(accruedFees))/100
  const completedRefunds=sum(refunds.filter(x=>x.status==='COMPLETED'&&inside(x.refund_date,from,to)),x=>x.amount)
- const pending=sum(costs.filter(x=>['UNPAID','PARTIALLY_PAID'].includes(x.payment_status)),x=>x.amount)
+ const pending=sum(costs.filter(x=>['UNPAID','PARTIALLY_PAID'].includes(x.payment_status)),x=>x.amount+(x.transfer_fee??EXPENSE_TRANSFER_FEE))
  const cash=events.filter(x=>inside(x.occurred_on,from,to))
  const cashIn=sum(cash.filter(x=>x.event_type==='PAYMENT_RECEIVED'),x=>x.amount)
- const cashOut=sum(cash.filter(x=>['EXPENSE_PAID','REFUND'].includes(x.event_type)),x=>x.amount)
- return {booked,accrued,refunds:completedRefunds,pending,cashIn,cashOut,profit:(cents(booked)-cents(completedRefunds)-cents(accrued))/100,cashNet:(cents(cashIn)-cents(cashOut))/100,count:validOrders.length}
+ const paidFees=sum(cash.filter(x=>x.event_type==='EXPENSE_PAID'),x=>x.expense_transfer_fee??EXPENSE_TRANSFER_FEE)
+ const cashOut=sum(cash.filter(x=>['EXPENSE_PAID','REFUND'].includes(x.event_type)),x=>x.amount+(x.event_type==='EXPENSE_PAID'?(x.expense_transfer_fee??EXPENSE_TRANSFER_FEE):0))
+ return {booked,accrued,accruedBase,accruedFees,paidFees,refunds:completedRefunds,pending,cashIn,cashOut,profit:(cents(booked)-cents(completedRefunds)-cents(accrued))/100,cashNet:(cents(cashIn)-cents(cashOut))/100,count:validOrders.length}
 }
 export function projectedFunds(baseline:Baseline,events:FinanceEvent[],asOf:string):number|null{
  if(baseline.opening_amount===null||asOf<baseline.opening_date)return null
@@ -35,3 +39,4 @@ export function parseBaseline(raw:unknown,today:string):Baseline{
 }
 export function monthEnd(month:string){const [year,n]=month.split('-').map(Number);return new Date(Date.UTC(year,n,0)).toISOString().slice(0,10)}
 export function previousMonth(month:string){const [year,n]=month.split('-').map(Number);return new Date(Date.UTC(year,n-2,1)).toISOString().slice(0,7)}
+export function inferredOpening(actual:number,events:FinanceEvent[],from:string,to:string){const {cashNet}=periodSummary([],[],[],events,from,to);return (cents(actual)-cents(cashNet))/100}
