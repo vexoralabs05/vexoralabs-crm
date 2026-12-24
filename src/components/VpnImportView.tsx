@@ -47,7 +47,7 @@ export default function VpnImportView({canImport=true,canManageLinks=false,canSe
    let namesUnavailable=false
    // Retrieve only names referenced by the rows (never raw import or private URL).
    for(let from=0;from<ids.length;from+=100){
-    const {data,error}=await supabase.from('customers').select(canSeeContact?'id,name,phone,email,customer_code':'id,name').in('id',ids.slice(from,from+100))
+    const batch=ids.slice(from,from+100);const {data,error}=canSeeContact?await supabase.from('customers').select('id,name,phone,email,customer_code').in('id',batch):await supabase.from('customers').select('id,name').in('id',batch)
     if(error){namesUnavailable=true;break}
     for(const customer of data??[])names.set(customer.id,customer as {name:string;phone?:string|null;email?:string|null;customer_code?:string|null})
    }
