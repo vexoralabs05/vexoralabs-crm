@@ -215,7 +215,7 @@ function App() {
         {section === 'Canva Customers' && <CanvaCustomersView/>}
         {section === 'VPN Subscriptions' && <VpnImportView/>}
         {section === 'Finance' && <FinanceView/>}
-        {section === 'Expenses' && <ExpensesView/>}
+        {section === 'Expenses' && <ExpensesView isSuperAdmin={isCEO} canCreate={isCEO || adminPermissions.expenses?.create === true} onSaved={loadWorkspace}/>}
         {section === 'Analytics' && <AnalyticsView/>}
         {section === 'Activity Log' && <ActivityLogView/>}
         {section === 'Settings' && isCEO && <SettingsView/>}
