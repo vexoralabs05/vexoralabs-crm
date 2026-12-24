@@ -14,6 +14,13 @@ export type Database = {
   }
   public: {
     Tables: {
+      crm_chat_messages: {
+        Row: { id: number; sender_id: string; recipient_id: string | null; body: string; created_at: string }
+        ComputedFields: never
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       activity_logs: {
         Row: {
           action: string
@@ -732,6 +739,26 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      crm_chat_roster: {
+        Args: Record<PropertyKey, never>
+        Returns: { user_id: string; display_name: string; unread_count: number }[]
+      }
+      crm_chat_unread: {
+        Args: Record<PropertyKey, never>
+        Returns: { thread_user_id: string | null; unread_count: number }[]
+      }
+      crm_chat_history: {
+        Args: { p_thread_user_id?: string | null; p_before_id?: number | null; p_limit?: number }
+        Returns: { id: number; sender_id: string; sender_name: string; recipient_id: string | null; body: string; created_at: string }[]
+      }
+      crm_chat_send: {
+        Args: { p_recipient_id: string | null; p_body: string }
+        Returns: number
+      }
+      crm_chat_mark_read: {
+        Args: { p_thread_user_id: string | null; p_through_id: number }
+        Returns: undefined
+      }
       current_user_is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       create_expense_with_product: {
         Args: { p_expense_number: string; p_category: string; p_division: string; p_description: string; p_amount: number; p_expense_date: string; p_vendor: string; p_is_paid: boolean; p_transfer_fee: number; p_product_id: string | null }
