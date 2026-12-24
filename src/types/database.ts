@@ -741,8 +741,9 @@ export type Database = {
     Functions: {
       crm_chat_roster: {
         Args: Record<PropertyKey, never>
-        Returns: { user_id: string; display_name: string; unread_count: number }[]
+        Returns: { user_id: string; display_name: string; unread_count: number; last_seen: string | null; online: boolean }[]
       }
+      crm_chat_heartbeat: { Args: Record<PropertyKey, never>; Returns: undefined }
       crm_chat_unread: {
         Args: Record<PropertyKey, never>
         Returns: { thread_user_id: string | null; unread_count: number }[]

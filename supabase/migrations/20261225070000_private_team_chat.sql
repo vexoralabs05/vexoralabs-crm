@@ -16,12 +16,17 @@ create table private.crm_chat_reads (
   primary key (message_id,user_id)
 );
 create index crm_chat_reads_user_idx on private.crm_chat_reads(user_id,message_id);
+create table private.crm_chat_presence (
+  user_id uuid primary key references public.profiles(id) on delete cascade,
+  last_seen timestamptz not null
+);
 
 alter table public.crm_chat_messages enable row level security;
 alter table private.crm_chat_reads enable row level security;
+alter table private.crm_chat_presence enable row level security;
 revoke all on public.crm_chat_messages from public,anon,authenticated;
 revoke all on sequence public.crm_chat_messages_id_seq from public,anon,authenticated;
-revoke all on private.crm_chat_reads from public,anon,authenticated;
+revoke all on private.crm_chat_reads,private.crm_chat_presence from public,anon,authenticated;
 grant select on public.crm_chat_messages to authenticated;
 
 create function private.crm_chat_active(p_user_id uuid) returns boolean
@@ -65,13 +70,15 @@ as $$ begin
  group by case when m.recipient_id is null then null else m.sender_id end;
 end $$;
 
-create function private.crm_chat_roster() returns table(user_id uuid,display_name text,unread_count bigint)
+create function private.crm_chat_roster() returns table(user_id uuid,display_name text,unread_count bigint,last_seen timestamptz,online boolean)
 language plpgsql stable security definer set search_path=''
 as $$ begin
  perform private.crm_chat_assert_active();
- return query select p.id,p.display_name,coalesce(u.unread_count,0::bigint)
+ return query select p.id,p.display_name,coalesce(u.unread_count,0::bigint),
+   pr.last_seen,coalesce(pr.last_seen>now()-interval '120 seconds',false)
  from public.profiles p
  left join private.crm_chat_unread() u on u.thread_user_id=p.id
+ left join private.crm_chat_presence pr on pr.user_id=p.id and pr.last_seen>now()-interval '168 hours' 
  where p.id<>auth.uid() and private.crm_chat_active(p.id)
  order by lower(p.display_name),p.id;
 end $$;
@@ -130,9 +137,21 @@ as $$ begin
  on conflict do nothing;
 end $$;
 
+-- Heartbeat is derived from the authenticated caller; no user-specified identity or timestamp.
+create function private.crm_chat_heartbeat() returns void
+language plpgsql security definer set search_path=''
+as $$ begin
+ perform private.crm_chat_assert_active();
+ insert into private.crm_chat_presence as presence(user_id,last_seen) values(auth.uid(),clock_timestamp())
+ on conflict (user_id) do update set last_seen=excluded.last_seen
+ where presence.last_seen < excluded.last_seen - interval '45 seconds';
+end $$;
+
 -- Exposed functions are invoker wrappers; actual elevated implementations stay private.
-create function public.crm_chat_roster() returns table(user_id uuid,display_name text,unread_count bigint)
+create function public.crm_chat_roster() returns table(user_id uuid,display_name text,unread_count bigint,last_seen timestamptz,online boolean)
 language sql stable security invoker set search_path='' as $$ select * from private.crm_chat_roster(); $$;
+create function public.crm_chat_heartbeat() returns void
+language sql security invoker set search_path='' as $$ select private.crm_chat_heartbeat(); $$;
 create function public.crm_chat_unread() returns table(thread_user_id uuid,unread_count bigint)
 language sql stable security invoker set search_path='' as $$ select * from private.crm_chat_unread(); $$;
 create function public.crm_chat_history(p_thread_user_id uuid default null,p_before_id bigint default null,p_limit integer default 50)
@@ -143,17 +162,24 @@ language sql security invoker set search_path='' as $$ select private.crm_chat_s
 create function public.crm_chat_mark_read(p_thread_user_id uuid,p_through_id bigint) returns void
 language sql security invoker set search_path='' as $$ select private.crm_chat_mark_read(p_thread_user_id,p_through_id); $$;
 
-revoke all on function private.crm_chat_roster(),private.crm_chat_unread(),private.crm_chat_history(uuid,bigint,integer),private.crm_chat_send(uuid,text),private.crm_chat_mark_read(uuid,bigint),
+revoke all on function private.crm_chat_heartbeat(),public.crm_chat_heartbeat(),private.crm_chat_roster(),private.crm_chat_unread(),private.crm_chat_history(uuid,bigint,integer),private.crm_chat_send(uuid,text),private.crm_chat_mark_read(uuid,bigint),
 public.crm_chat_roster(),public.crm_chat_unread(),public.crm_chat_history(uuid,bigint,integer),public.crm_chat_send(uuid,text),public.crm_chat_mark_read(uuid,bigint)
 from public,anon,authenticated;
-grant execute on function private.crm_chat_roster(),private.crm_chat_unread(),private.crm_chat_history(uuid,bigint,integer),private.crm_chat_send(uuid,text),private.crm_chat_mark_read(uuid,bigint),
+grant execute on function private.crm_chat_heartbeat(),public.crm_chat_heartbeat(),private.crm_chat_roster(),private.crm_chat_unread(),private.crm_chat_history(uuid,bigint,integer),private.crm_chat_send(uuid,text),private.crm_chat_mark_read(uuid,bigint),
 public.crm_chat_roster(),public.crm_chat_unread(),public.crm_chat_history(uuid,bigint,integer),public.crm_chat_send(uuid,text),public.crm_chat_mark_read(uuid,bigint)
 to authenticated;
 
 -- Access checks hide expired data immediately, irrespective of cron timing.
--- The hourly schedule physically removes only expired chat messages; receipts cascade.
+-- The hourly schedule removes expired messages, their cascaded receipts, and stale chat presence only.
+create function private.crm_chat_cleanup() returns void
+language plpgsql security invoker set search_path=''
+as $$ begin
+ delete from public.crm_chat_messages where created_at<=now()-interval '168 hours';
+ delete from private.crm_chat_presence where last_seen<=now()-interval '168 hours' or not private.crm_chat_active(user_id);
+end $$;
+revoke all on function private.crm_chat_cleanup() from public,anon,authenticated;
 create extension if not exists pg_cron with schema pg_catalog;
 grant usage on schema cron to postgres;
 grant all privileges on all tables in schema cron to postgres;
 select cron.schedule('vexora-crm-team-chat-retention','0 * * * *',
-  $$ delete from public.crm_chat_messages where created_at<=now()-interval '168 hours' $$);
+  $$ select private.crm_chat_cleanup() $$);
