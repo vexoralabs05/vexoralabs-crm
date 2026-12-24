@@ -9,6 +9,7 @@ import {
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { Session } from '@supabase/supabase-js'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
+import {PROFILE_AVATARS_KEY,profileAvatar} from './lib/profile-avatar'
 import type { Tables } from './types/database'
 import CustomersView from './components/CustomersView'
 import SalesView from './components/SalesView'
@@ -26,7 +27,7 @@ import CanvaCustomersView from './components/CanvaCustomersView'
 import AdminManagementView from './components/AdminManagementView'
 import './admin-management.css'
 
-type Profile = { display_name: string; role: string; is_active: boolean; is_super_admin: boolean }
+type Profile = { display_name: string; role: string; is_active: boolean; is_super_admin: boolean; avatar_path: string|null }
 type Product = Tables<'products'>
 type Price = Tables<'product_prices'>
 type Section = 'Overview' | 'Sales & Orders' | 'Customers' | 'Products' | 'VPN Subscriptions' | 'Finance' | 'Expenses' | 'Analytics' | 'Growth' | 'Activity Log' | 'Settings' | 'Canva Customers' | 'Admin Management'
@@ -128,7 +129,9 @@ function App() {
     } else {
       setAdminPermissions({})
     }
-    setProfile({...data,is_super_admin:verifiedOwner})
+    let avatar_path:string|null=null
+    if(verifiedOwner){const {data:avatars}=await supabase.from('business_settings').select('setting_value').eq('setting_key',PROFILE_AVATARS_KEY).maybeSingle();avatar_path=profileAvatar(avatars?.setting_value,userId)}
+    setProfile({...data,is_super_admin:verifiedOwner,avatar_path})
   }, [])
 
   const loadWorkspace = useCallback(async () => {
@@ -220,11 +223,11 @@ function App() {
           return <button key={item.label} className={`nav-item ${section === item.label ? 'active' : ''}`} aria-current={section===item.label?'page':undefined} onClick={() => { setOpenSale(false);setOpenExpense(false);setSection(item.label); setMobileNav(false) }}><Icon size={17}/><span>{item.label}</span>{item.label === 'VPN Subscriptions' && <i className="nav-count">{subscriptions}</i>}</button>
         })}</div>)}
       </nav>
-      <div className="sidebar-bottom"><div className="secure-note"><ShieldCheck size={16}/><div><b>Secure workspace</b><small>Supabase protected</small></div></div><button className="profile-row" onClick={signOut}><div className="avatar">{profile.display_name.slice(0,1).toUpperCase()}</div><div className="profile-meta"><b>{profile.display_name}</b><small>{isCEO ? 'SUPER ADMIN' : profile.role}</small></div><LogOut size={16}/></button></div>
+      <div className="sidebar-bottom"><div className="secure-note"><ShieldCheck size={16}/><div><b>Secure workspace</b><small>Supabase protected</small></div></div><button className="profile-row" onClick={signOut}>{profile.avatar_path?<img className="avatar avatar-photo" src={profile.avatar_path} alt={profile.display_name}/>:<div className="avatar">{profile.display_name.slice(0,1).toUpperCase()}</div>}<div className="profile-meta"><b>{profile.display_name}</b><small>{isCEO ? 'SUPER ADMIN' : profile.role}</small></div><LogOut size={16}/></button></div>
     </aside>
 
     <main className="main-area">
-      <header className="topbar"><div className="top-left"><button className="icon-btn mobile-menu" aria-label="Open navigation" aria-expanded={mobileNav} onClick={() => setMobileNav(true)}><Menu size={20}/></button><div className="crumb">Workspace <span>/</span> {section}</div><div className="business-date-chip"><CalendarDays size={15}/><span>{new Date(businessDate+'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})}</span></div></div><div className="top-actions"><div className="live-status"><i/> LIVE DATA</div>{(isCEO || adminPermissions.vpn_subscriptions?.view===true) && <RenewalAlerts businessDate={businessDate} dismissalKey={session.user.id} compact onOpen={()=>{setSection('VPN Subscriptions');setMobileNav(false)}}/>}<div className="top-avatar">{profile.display_name.slice(0,1).toUpperCase()}</div></div></header>
+      <header className="topbar"><div className="top-left"><button className="icon-btn mobile-menu" aria-label="Open navigation" aria-expanded={mobileNav} onClick={() => setMobileNav(true)}><Menu size={20}/></button><div className="crumb">Workspace <span>/</span> {section}</div><div className="business-date-chip"><CalendarDays size={15}/><span>{new Date(businessDate+'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})}</span></div></div><div className="top-actions"><div className="live-status"><i/> LIVE DATA</div>{(isCEO || adminPermissions.vpn_subscriptions?.view===true) && <RenewalAlerts businessDate={businessDate} dismissalKey={session.user.id} compact onOpen={()=>{setSection('VPN Subscriptions');setMobileNav(false)}}/>}{profile.avatar_path?<img className="top-avatar top-avatar-photo" src={profile.avatar_path} alt={profile.display_name}/>:<div className="top-avatar">{profile.display_name.slice(0,1).toUpperCase()}</div>}</div></header>
       <div className="page-content">
         {isCEO&&payrollWarning&&<div className="panel"><p className="muted">Monthly salary sync needs attention. <button className="secondary-btn compact" onClick={()=>{setPayrollWarning(false);setSection('Admin Management')}}>Open Admin Management</button></p></div>}
         {section === 'Overview' && (isCEO?<OwnerOverview key={'overview-'+payrollRevision} today={businessDate} name={profile.display_name} customers={customers} subscriptions={subscriptions} onNewSale={()=>{setOpenSale(true);setSection('Sales & Orders')}} onNewExpense={()=>{setOpenExpense(true);setSection('Expenses')}} onAnalytics={()=>setSection('Analytics')} onFinance={()=>setSection('Finance')}/>:<Dashboard revenue={revenue} expenses={expenses} customers={customers} subscriptions={subscriptions} salesCount={salesCount} loading={loading} month={businessDate.slice(0,7)} onRefresh={loadWorkspace}/>) }
