@@ -771,6 +771,14 @@ export type Database = {
         Args: { p_thread_user_id: string | null; p_through_id: number }
         Returns: undefined
       }
+      crm_catalog_costs: {
+        Args: { p_product_ids: string[] }
+        Returns: { id: string; unit_cost: number | null }[]
+      }
+      crm_order_item_costs: {
+        Args: { p_item_ids: string[] }
+        Returns: { id: string; unit_cost: number | null }[]
+      }
       current_user_is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       create_expense_with_product: {
         Args: { p_expense_number: string; p_category: string; p_division: string; p_description: string; p_amount: number; p_expense_date: string; p_vendor: string; p_is_paid: boolean; p_transfer_fee: number; p_product_id: string | null }
