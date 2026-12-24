@@ -739,6 +739,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      crm_staff_performance: {
+        Args: { p_months?: number }
+        Returns: { month_key: string; actor_id: string | null; display_name: string; total_events: number; new_entries: number; customers_created: number; orders_created: number; expenses_created: number; subscriptions_created: number; products_created: number }[]
+      }
       crm_customer_attribution: {
         Args: { p_customer_ids: string[] }
         Returns: { customer_id: string; created_by_name: string; created_at: string; last_edited_by_name: string; last_edited_at: string | null }[]
