@@ -2,9 +2,9 @@ import { useEffect,useMemo,useState } from 'react'
 import { Activity,CalendarDays,RefreshCw,ShieldCheck,Trophy,Users } from 'lucide-react'
 import { CartesianGrid,Legend,Line,LineChart,ResponsiveContainer,Tooltip,XAxis,YAxis } from 'recharts'
 import { supabase } from '../lib/supabase'
-import { dayInColombo } from './analyticsMetrics'
+import {BusinessPeriodPicker,useBusinessPeriod} from './BusinessPeriod'
 import './staff-performance.css'
-import {dailyCoverage,dailyBucketTracked,validStaffPeriod,periodSpan,shiftDay,monthEnd,type StaffMode} from './staffPerformancePeriods'
+import {dailyCoverage,dailyBucketTracked,validStaffPeriod,periodSpan,shiftDay,resolveStaffPeriod,type StaffMode,type StaffRange} from './staffPerformancePeriods'
 type StaffMonth={month_key:string;actor_id:string|null;display_name:string;total_events:number;new_entries:number;customers_created:number;orders_created:number;expenses_created:number;subscriptions_created:number;products_created:number}
 const fields=['total_events','new_entries','customers_created','orders_created','expenses_created','subscriptions_created','products_created'] as const
 type Field=typeof fields[number]
@@ -37,14 +37,17 @@ export function staffAggregate(rows:StaffMonth[],from:string,to:string){
 type DailyResult={coverage_started_at:string;first_tracked_day:string;business_today:string;rows:(Omit<StaffMonth,'month_key'>&{day_key:string})[]}
 const modes:StaffMode[]=['Today','Daily','Monthly','Custom']
 const dayLabel=(day:string)=>new Date(day+'T00:00:00Z').toLocaleDateString('en',{day:'numeric',month:'short',timeZone:'UTC'})
-export default function StaffPerformanceView({businessDate}:{businessDate?:string}){
- const today=/^\d{4}-\d{2}-\d{2}$/.test(businessDate??'')?businessDate!:dayInColombo(new Date())
- const current=today.slice(0,7),earliest=shift(current,-59)
- const [mode,setMode]=useState<StaffMode>('Daily'),[dailyMonth,setDailyMonth]=useState(current)
- const [monthFrom,setMonthFrom]=useState(current),[monthTo,setMonthTo]=useState(current)
- const [customFrom,setCustomFrom]=useState(current+'-01'),[customTo,setCustomTo]=useState(today)
+export default function StaffPerformanceView(_props:{businessDate?:string}){
+ const scope=useBusinessPeriod(),today=scope.today,current=scope.currentMonth,earliest=shift(current,-59)
+ const [mode,setMode]=useState<StaffMode>('Daily')
+ const [monthlyRange,setMonthlyRange]=useState<StaffRange|null>(null)
+ const [customRange,setCustomRange]=useState<StaffRange|null>(null)
  const monthly=mode==='Monthly'
- const [from,to]=mode==='Today'?[today,today]:mode==='Daily'?[dailyMonth+'-01',dailyMonth===current?today:monthEnd(dailyMonth)]:monthly?[monthFrom,monthTo]:[customFrom,customTo]
+ const {from,to}=resolveStaffPeriod(scope,mode,monthlyRange,customRange)
+ const chooseMode=(next:StaffMode)=>{
+  if(next==='Custom'&&!customRange)setCustomRange({from:scope.start,to:scope.through})
+  setMode(next);setActor('ALL')
+ }
  const [rows,setRows]=useState<StaffMonth[]>([]),[loadedKey,setLoadedKey]=useState('')
  const [coverage,setCoverage]=useState<DailyResult|null>(null)
  const [busy,setBusy]=useState(true),[error,setError]=useState(''),[version,refresh]=useState(0)
@@ -93,15 +96,15 @@ export default function StaffPerformanceView({businessDate}:{businessDate?:strin
   return result
  },[report,from,to,current,monthly,valid,ready,metric,availableActor,coverage])
  const ranked=availableActor==='ALL'?people:people.filter(x=>x.key===availableActor)
- const setRange=(n:number)=>{setMonthFrom(shift(current,-n+1));setMonthTo(current)}
+ const setRange=(n:number)=>setMonthlyRange({from:[earliest,shift(scope.month,-n+1)].sort()[1],to:scope.month})
  const coverageLabel=coverage?new Date(coverage.coverage_started_at).toLocaleString('en-GB',{timeZone:'Asia/Colombo',dateStyle:'medium',timeStyle:'short'}):''
  const measure=(value:number)=>hasCoverage?value.toLocaleString():'—'
  return <section className="content-section staff-performance"><div className="page-heading"><div><p className="eyebrow">SUPER ADMIN · RECORDED WORKSPACE ACTIVITY</p><h1>Staff performance</h1><p className="muted">Recorded actions and primary business entries by actor. These counts do not measure productivity, quality or hours worked.</p></div><button className="secondary-btn" onClick={()=>refresh(x=>x+1)} disabled={busy}><RefreshCw size={15}/> Refresh</button></div>
- <div className="panel staff-filters"><div className="staff-perf-presets" role="group" aria-label="Reporting period">{modes.map(m=><button key={m} type="button" className={'secondary-btn '+(mode===m?'staff-selected':'')} onClick={()=>{setMode(m);setActor('ALL')}} aria-pressed={mode===m}>{m}</button>)}</div>
+ <div className="panel staff-filters"><div className="staff-perf-presets" role="group" aria-label="Reporting period">{modes.map(m=><button key={m} type="button" className={'secondary-btn '+(mode===m?'staff-selected':'')} onClick={()=>chooseMode(m)} aria-pressed={mode===m}>{m}</button>)}</div>
  {mode==='Today'&&<p className="muted"><CalendarDays size={15}/> {dayLabel(today)} · Sri Lanka time · through now</p>}
- {mode==='Daily'&&<div className="staff-dates"><label><CalendarDays size={15}/> Month by day<input type="month" value={dailyMonth} max={current} onChange={e=>{if(e.target.value)setDailyMonth(e.target.value)}}/></label></div>}
- {monthly&&<><div className="staff-perf-presets">{[1,3,6,12,24,60].map(n=><button key={n} type="button" className={'secondary-btn '+(monthFrom===shift(current,-n+1)&&monthTo===current?'staff-selected':'')} onClick={()=>setRange(n)} aria-pressed={monthFrom===shift(current,-n+1)&&monthTo===current}>{n===1?'This month':n===60?'Up to 5 years':n+' months'}</button>)}</div><div className="staff-dates"><label>From<input type="month" value={monthFrom} min={earliest} max={monthTo||current} onChange={e=>setMonthFrom(e.target.value)}/></label><label>Through<input type="month" value={monthTo} min={monthFrom||earliest} max={current} onChange={e=>setMonthTo(e.target.value)}/></label></div></>}
- {mode==='Custom'&&<div className="staff-dates"><label><CalendarDays size={15}/> From<input type="date" value={customFrom} max={customTo||today} onChange={e=>setCustomFrom(e.target.value)}/></label><label>Through<input type="date" value={customTo} min={customFrom} max={today} onChange={e=>setCustomTo(e.target.value)}/></label></div>}
+ {mode==='Daily'&&<BusinessPeriodPicker label="Month by day"/>}
+ {monthly&&<><div className="staff-perf-presets"><button className={'secondary-btn '+(!monthlyRange?'staff-selected':'')} type="button" aria-pressed={!monthlyRange} onClick={()=>setMonthlyRange(null)}>Shared month</button><button className={'secondary-btn '+(monthlyRange?'staff-selected':'')} type="button" aria-pressed={Boolean(monthlyRange)} onClick={()=>setMonthlyRange({from,to})}>Custom months</button>{[3,6,12,60].map(n=><button key={n} type="button" className="secondary-btn compact" onClick={()=>setRange(n)}>{n===60?'Up to 5 years':n+' months'}</button>)}</div>{!monthlyRange?<BusinessPeriodPicker label="Reporting month"/>:<div className="staff-dates"><label>From<input type="month" value={from} min={earliest} max={to||current} onChange={e=>setMonthlyRange({from:e.target.value,to})}/></label><label>Through<input type="month" value={to} min={from||earliest} max={current} onChange={e=>setMonthlyRange({from,to:e.target.value})}/></label></div>}{monthlyRange&&<p className="muted small-text">Pinned custom month range · independent of the shared reporting month. Select Shared month to resume.</p>}</>}
+ {mode==='Custom'&&<><div className="staff-dates"><label><CalendarDays size={15}/> From<input type="date" value={from} max={to||today} onChange={e=>setCustomRange({from:e.target.value,to})}/></label><label>Through<input type="date" value={to} min={from} max={today} onChange={e=>setCustomRange({from,to:e.target.value})}/></label></div><p className="muted small-text">Custom dates are independent of the shared reporting month.</p></>}
  <p className="muted">Sri Lanka calendar · {monthly?'Monthly historical totals are preserved independently; current month is month-to-date.':'Daily records are captured prospectively. Older daily history cannot be reconstructed from retained audit logs.'}</p></div>
  {!valid&&<p className="error-text" role="alert">{monthly?'Choose an ordered month range within the last 60 months.':'Choose an ordered date range through today, no more than 366 days.'}</p>}{busy&&valid&&<div className="empty-state" role="status">Loading restricted aggregate report…</div>}{error&&valid&&<p className="error-text" role="alert">{error}</p>}
  {ready&&<>
