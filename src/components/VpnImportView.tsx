@@ -58,7 +58,7 @@ export default function VpnImportView({canImport=true,canManageLinks=false,canSe
    if(token!==loadToken.current)return
    setSubscriptions([]);setListError(err&&typeof err==='object'&&'message' in err?String(err.message):'Unable to load subscriptions')
   } finally{if(token===loadToken.current)setListLoading(false)}
- },[canSeeContact]
+ },[canSeeContact])
  useEffect(()=>{void loadSubscriptions();return()=>{loadToken.current++}},[loadSubscriptions])
  const bounds=monthBounds(today)
  const counts=useMemo(()=>renewalCounts(subscriptions,today),[subscriptions,today])
