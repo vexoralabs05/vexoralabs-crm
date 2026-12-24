@@ -46,6 +46,8 @@ export default function TeamChatView({userId,openThread}:{userId:string;openThre
   const [olderBusy,setOlderBusy]=useState(false)
   const [messageError,setMessageError]=useState('')
   const [draft,setDraft]=useState('')
+  const drafts=useRef(new Map<string|null,string>()),draftRef=useRef('')
+  const [newMessages,setNewMessages]=useState(0)
   const [sending,setSending]=useState(false)
   const listRef=useRef<HTMLDivElement>(null)
   const stickBottom=useRef(true), markedVisible=useRef(new Set<number>()), reading=useRef(false)
@@ -78,10 +80,11 @@ export default function TeamChatView({userId,openThread}:{userId:string;openThre
   },[userId])
   const pick=(id:Thread)=>{
     if(id===selectedRef.current)return
-    generation.current+=1;selectedRef.current=id;requestMore.current=false;setOlderBusy(false)
+    if(selectedRef.current!==undefined){if(draftRef.current.trim())drafts.current.set(selectedRef.current,draftRef.current);else drafts.current.delete(selectedRef.current)}
+    generation.current+=1;selectedRef.current=id;requestMore.current=false;setOlderBusy(false);setNewMessages(0)
     markedVisible.current=new Set();reading.current=false;stickBottom.current=true;pageRestore.current=null;readStatusRef.current={};setReadStatuses({})
     const empty={thread:id,rows:[],more:false};historyRef.current=empty;setHistory(empty)
-    setThread(id);setMessageError('');setDraft('');setBusy(id!==undefined)
+    const restored=id===undefined?'':drafts.current.get(id)??'';draftRef.current=restored;setThread(id);setMessageError('');setDraft(restored);setBusy(id!==undefined)
   }
   useEffect(()=>{if(openThread)pick(openThread.thread)},[openThread?.version])
   const markVisible=useCallback(async()=>{
@@ -117,6 +120,7 @@ export default function TeamChatView({userId,openThread}:{userId:string;openThre
         if(!alive||gen!==generation.current)return
         const rows=data??[]
         const prev=historyRef.current
+        if(prev.rows.length&&!stickBottom.current){const seenIds=new Set(prev.rows.map(m=>m.id));const added=rows.filter(m=>m.sender_id!==userId&&!seenIds.has(m.id)&&m.id>prev.rows[prev.rows.length-1].id).length;if(added)setNewMessages(n=>n+added)}
         const next={thread,rows:mergeMessages(prev.rows,rows),more:prev.rows.length>PAGE?prev.more:rows.length===PAGE}
         historyRef.current=next;setHistory(next);setMessageError('')
       }catch(e){if(alive&&gen===generation.current)setMessageError(errorText(e))}
@@ -144,7 +148,7 @@ export default function TeamChatView({userId,openThread}:{userId:string;openThre
   },[history,markVisible])
   useEffect(()=>{
     if(thread===undefined)return
-    let alive=true,inFlight=false
+    let alive=true,inFlight=false,lastTeamReconcile=0
     const gen=generation.current
     const load=async()=>{
       if(!alive||inFlight||document.hidden||gen!==generation.current)return
@@ -157,7 +161,11 @@ export default function TeamChatView({userId,openThread}:{userId:string;openThre
         if(rect.top<Math.min(bounds.bottom,window.innerHeight)&&rect.bottom>Math.max(bounds.top,0))inView.add(Number(msg.dataset.ownId))
       }
       const candidates=[...rows.filter(m=>inView.has(m.id)),...rows.slice(-100).reverse()]
-      const ids=[...new Set(candidates.map(m=>m.id))].filter(id=>thread===null||readStatusRef.current[id]?.read_count!==1).slice(0,100)
+      const reconcileTeam=thread===null&&Date.now()-lastTeamReconcile>=60000
+      const ids=[...new Set(candidates.map(m=>m.id))].filter(id=>{
+        const r=readStatusRef.current[id]
+        return thread===null?(reconcileTeam||!r||r.read_count<r.recipient_count):r?.read_count!==1
+      }).slice(0,100)
       if(!ids.length)return
       inFlight=true
       try{
@@ -165,7 +173,7 @@ export default function TeamChatView({userId,openThread}:{userId:string;openThre
         if(!alive||gen!==generation.current||error)return
         const next={...readStatusRef.current}
         for(const r of data??[])next[r.message_id]=r
-        readStatusRef.current=next;setReadStatuses(next)
+        readStatusRef.current=next;setReadStatuses(next);if(reconcileTeam)lastTeamReconcile=Date.now()
       }catch{/* Sent status remains visible; not confirmed as read. */}
       finally{inFlight=false}
     }
@@ -197,7 +205,7 @@ export default function TeamChatView({userId,openThread}:{userId:string;openThre
     try{
       const {error}=await chat.rpc('crm_chat_send',{p_recipient_id:id,p_body:text})
       if(error)throw error
-      if(gen===generation.current){setDraft('');stickBottom.current=true;await loadLatestRef.current?.()}
+      drafts.current.delete(id);if(gen===generation.current){draftRef.current='';setDraft('');setNewMessages(0);stickBottom.current=true;window.dispatchEvent(new Event('vexora:clear-dirty'));await loadLatestRef.current?.()}
       requestChatUnread(userId)
     }catch(e){if(gen===generation.current)setMessageError(errorText(e))}
     finally{sendingRef.current=false;setSending(false)}
@@ -232,7 +240,7 @@ export default function TeamChatView({userId,openThread}:{userId:string;openThre
       {thread===undefined?<div className="team-chat-placeholder"><MessageCircle size={42}/><h2>Start a conversation</h2><p className="muted">Select a staff member or broadcast to the team.</p></div>:
         <div className="team-chat-thread">
           <header className="team-chat-header"><button type="button" className="icon-btn team-chat-back" onClick={()=>pick(undefined)} aria-label="Back to conversations"><ArrowLeft size={21}/></button>{avatar(thread,name)}<div><strong>{name}</strong><small>{thread===null?'Visible to all active staff':current?presence(current):'Read-only conversation'}</small></div><button type="button" className="icon-btn team-chat-refresh" title="Refresh messages" aria-label="Refresh messages" onClick={()=>void loadLatestRef.current?.()} disabled={busy}><RefreshCw size={17}/></button></header>
-          <div className="team-chat-messages" ref={listRef} role="log" aria-label={'Messages in '+name} aria-live="polite" onScroll={()=>{if(listRef.current){const el=listRef.current;stickBottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<65};void markVisible()}}>
+          <div className="team-chat-messages" ref={listRef} role="log" aria-label={'Messages in '+name} aria-live="polite" onScroll={()=>{if(listRef.current){const el=listRef.current;stickBottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<65;if(stickBottom.current)setNewMessages(0)};void markVisible()}}>
             <p className="team-chat-expiry">History is retained for 7 days</p>
             {history.more&&<button type="button" className="secondary-btn team-chat-older" onClick={()=>void older()} disabled={olderBusy}>{olderBusy?'Loading…':'Load older messages'}</button>}
             {busy&&<p className="muted team-chat-empty-list">Loading messages…</p>}
@@ -247,10 +255,10 @@ export default function TeamChatView({userId,openThread}:{userId:string;openThre
               </article>{m.sender_id===userId&&avatar(m.sender_id,m.sender_name,true)}</div>
             </div>)}
           </div>
-          {messageError&&<p role="alert" className="team-chat-error error-text">{messageError}</p>}
+          {newMessages>0&&<button type="button" className="secondary-btn team-chat-jump" aria-label="Jump to latest messages" onClick={()=>{stickBottom.current=true;setNewMessages(0);if(listRef.current)listRef.current.scrollTop=listRef.current.scrollHeight;void markVisible()}}>{newMessages} new message{newMessages===1?'':'s'} · Jump to latest ↓</button>}{messageError&&<p role="alert" className="team-chat-error error-text">{messageError}</p>}
           {rosterReady&&active?<form className="team-chat-composer" onSubmit={send}>
             {thread===null&&<label className="team-chat-broadcast-note" htmlFor="team-chat-message">Broadcast: everyone on the active team will see this message.</label>}
-            <div className="team-chat-input-row"><textarea id="team-chat-message" aria-label="Message" rows={2} maxLength={MAX_BODY} value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Type a message…" disabled={sending} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form?.requestSubmit()}}}/><button type="submit" className="primary-btn team-chat-send" disabled={sending||!draft.trim()} aria-label={thread===null?'Send broadcast':'Send message'}><Send size={19}/></button></div><small className="team-chat-char-count">{draft.length}/{MAX_BODY} · Shift+Enter for new line</small>
+            <div className="team-chat-input-row"><textarea id="team-chat-message" aria-label="Message" rows={2} maxLength={MAX_BODY} value={draft} onChange={e=>{draftRef.current=e.target.value;setDraft(e.target.value)}} placeholder="Type a message…" disabled={sending} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form?.requestSubmit()}}}/><button type="submit" className="primary-btn team-chat-send" disabled={sending||!draft.trim()} aria-label={thread===null?'Send broadcast':'Send message'}><Send size={19}/></button></div><small className="team-chat-char-count">{draft.length}/{MAX_BODY} · Shift+Enter for new line</small>
           </form>:<p className="muted team-chat-readonly">{rosterReady?'This account is no longer active. History is read-only.':'Checking team access…'}</p>}
         </div>}
     </div>

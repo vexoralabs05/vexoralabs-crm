@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Activity, ArrowDownRight, ArrowUpRight, Banknote, CalendarDays, ChartNoAxesCombined, CreditCard, ChevronDown, Landmark, Plus, Save, ShieldCheck, ShoppingBag, Users, Wallet, Wifi } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -25,7 +25,7 @@ const monthLabel=(s:string)=>new Date(s+'-01T00:00:00').toLocaleDateString('en',
 const dataKey='finance_baseline_v1'
 type Data={orders:OrderTotal[];expenses:ExpenseTotal[];refunds:RefundTotal[];events:FinanceEvent[]}
 const empty:Data={orders:[],expenses:[],refunds:[],events:[]}
-export default function OwnerOverview({today,name,customers,subscriptions,onNewSale,onNewExpense,onAnalytics,onFinance}:{today:string;name:string;customers:number;subscriptions:number;onNewSale:()=>void;onNewExpense:()=>void;onAnalytics:()=>void;onFinance:()=>void}){
+export default function OwnerOverview({today,name,customers,subscriptions,onNewSale,onNewExpense,onAnalytics,onFinance,refreshRevision=0}:{refreshRevision?:number;today:string;name:string;customers:number|null;subscriptions:number|null;onNewSale:()=>void;onNewExpense:()=>void;onAnalytics:()=>void;onFinance:()=>void}){
  const [month,setMonth]=useState(today.slice(0,7))
  const [chartRange,setChartRange]=useState<'week'|'month'>('week')
  const [baseline,setBaseline]=useState<Baseline>(()=>parseBaseline(null,today))
@@ -33,20 +33,23 @@ export default function OwnerOverview({today,name,customers,subscriptions,onNewS
  const [form,setForm]=useState(false)
  const [data,setData]=useState<Data>(empty)
  const [productData,setProductData]=useState<ProductSalesData>(emptyProductSales)
- const [productReady,setProductReady]=useState(false)
+ const [productLoaded,setProductReady]=useState(false)
  const [productError,setProductError]=useState('')
  const [loading,setLoading]=useState(true)
  const [saving,setSaving]=useState(false)
- const [ready,setReady]=useState(false)
+ const [loadedReady,setReady]=useState(false)
+ const [loadedKey,setLoadedKey]=useState(''),[loadedProductDate,setLoadedProductDate]=useState('')
+ const requestVersion=useRef(0),productVersion=useRef(0)
+ const ready=loadedReady&&loadedKey===month+'|'+today+'|'+refreshRevision
+ const productReady=productLoaded&&loadedProductDate===today+'|'+refreshRevision
  const [error,setError]=useState('')
  const [notice,setNotice]=useState('')
  const load=useCallback(async()=>{
-  setLoading(true);setError('')
+  const request=++requestVersion.current;setLoading(true);setReady(false);setError('')
   try{
    const setting=await supabase.from('business_settings').select('setting_value').eq('setting_key',dataKey).maybeSingle()
    if(setting.error)throw new Error(setting.error.message)
    const b=parseBaseline(setting.data?.setting_value,today)
-   setBaseline(b)
    const previous=previousMonth(month)+'-01'
    const from=b.opening_date<previous?b.opening_date:previous
    const [orders,expenses,refunds,events]=await Promise.all([
@@ -55,14 +58,15 @@ export default function OwnerOverview({today,name,customers,subscriptions,onNewS
     allRows<RefundTotal>((a,z)=>supabase.from('refunds').select('refund_date,amount,status').gte('refund_date',from).lte('refund_date',today).order('refund_date').order('id').range(a,z)),
     allRows<FinanceEvent>((a,z)=>supabase.from('financial_transactions').select('occurred_on,event_type,amount,expense_transfer_fee').gte('occurred_on',from).lte('occurred_on',today).in('event_type',['PAYMENT_RECEIVED','EXPENSE_PAID','REFUND']).order('occurred_on').order('id').range(a,z))
    ])
-   setData({orders,expenses,refunds,events});setReady(true)
-  }catch(err){setReady(false);setError(err instanceof Error?err.message:'Unable to load business overview')}
-  finally{setLoading(false)}
- },[month,today])
- useEffect(()=>{void load()},[load])
+   if(request!==requestVersion.current)return
+   setBaseline(b);setData({orders,expenses,refunds,events});setLoadedKey(month+'|'+today+'|'+refreshRevision);setReady(true)
+  }catch(err){if(request===requestVersion.current){setReady(false);setError(err instanceof Error?err.message:'Unable to load business overview')}}
+  finally{if(request===requestVersion.current)setLoading(false)}
+ },[month,today,refreshRevision])
+ useEffect(()=>{void load();return()=>{requestVersion.current++}},[load])
  const productPeriod=useMemo(()=>({start:today.slice(0,7)+'-01',end:addDays(today,1)}),[today])
- const loadProducts=useCallback(async()=>{setProductReady(false);setProductError('');try{setProductData(await loadProductSales(productPeriod));setProductReady(true)}catch(err){setProductError(err instanceof Error?err.message:'Could not load product sales')}},[productPeriod])
- useEffect(()=>{void loadProducts()},[loadProducts])
+ const loadProducts=useCallback(async()=>{const request=++productVersion.current;setProductReady(false);setProductError('');try{const result=await loadProductSales(productPeriod);if(request===productVersion.current){setProductData(result);setLoadedProductDate(today+'|'+refreshRevision);setProductReady(true)}}catch(err){if(request===productVersion.current)setProductError(err instanceof Error?err.message:'Could not load product sales')}},[productPeriod,today,refreshRevision])
+ useEffect(()=>{void loadProducts();return()=>{productVersion.current++}},[loadProducts])
  const save=async(e:FormEvent)=>{
   e.preventDefault();if(saving)return
   if(!draft.opening_date||draft.opening_date>today||!draft.bank_as_of||draft.bank_as_of>today){setError('Enter a valid balance date no later than today.');return}
@@ -80,11 +84,12 @@ export default function OwnerOverview({today,name,customers,subscriptions,onNewS
  }
  const calculateOpening=async()=>{
   if(draft.bank_balance===null||!draft.opening_date||!draft.bank_as_of||draft.opening_date>draft.bank_as_of||draft.bank_as_of>today){setError('Enter the opening date and actual bank balance with an as-of date on or after the opening date.');return}
+  if(!window.confirm('Calculate combined opening funds from this snapshot? Continue only if the amount includes all business bank, cash and other funds represented in recorded payment methods, and all cash movements are recorded. A bank-only balance cannot be reconciled to combined funds.'))return
   setSaving(true);setError('')
   try{
    const events=await allRows<FinanceEvent>((a,z)=>supabase.from('financial_transactions').select('occurred_on,event_type,amount,expense_transfer_fee').gte('occurred_on',draft.opening_date).lte('occurred_on',draft.bank_as_of).in('event_type',['PAYMENT_RECEIVED','EXPENSE_PAID','REFUND']).order('occurred_on').order('id').range(a,z))
    const amount=inferredOpening(draft.bank_balance,events,draft.opening_date,draft.bank_as_of)
-   setDraft(x=>({...x,opening_amount:amount}));setNotice('Opening balance calculated using actual bank snapshot less recorded net cash (including each selected transfer fee). Review and save.')
+   setDraft(x=>({...x,opening_amount:amount}));setNotice('Combined opening funds inferred from the confirmed combined snapshot less recorded net cash. Review before saving.')
   }catch(err){setError(err instanceof Error?err.message:'Could not calculate opening balance.')}
   finally{setSaving(false)}
  }
@@ -120,7 +125,7 @@ export default function OwnerOverview({today,name,customers,subscriptions,onNewS
  const graphRows=chartRange==='week'?chart.slice(-7):chart
  const graphSales=graphRows.reduce((sum,x)=>sum+x.Sales,0),graphExpenses=graphRows.reduce((sum,x)=>sum+x.Expenses,0)
  const shown=(n:number)=>ready?money(n):'—'
- const change=(now:number,before:number)=>before>0?((now-before)/before*100).toFixed(1)+'% vs last month':'No previous-month baseline'
+ const change=(now:number,before:number,hasBaseline:boolean,partial:boolean)=>hasBaseline&&before>0?((now-before)/before*100>0?'+':'')+((now-before)/before*100).toFixed(1)+(partial?'% vs prior month to same day':'% vs previous full month'):'No comparable positive-sales baseline'
  const amountField=(field:'opening_amount'|'bank_balance'|'prior_result',value:string)=>setDraft(v=>({...v,[field]:value===''?null:Number(value)}))
  return <section className="content-section pro-overview">
   <div className="pro-welcome panel"><div><p className="eyebrow">VEXORA · BUSINESS OVERVIEW</p><h1>Welcome back, {name.split(' ')[0]}.</h1><p className="muted">Sales, costs, cash and renewals in one place.</p></div><div className="pro-action-row"><button className="primary-btn" onClick={onNewSale}><Plus size={17}/> New sale</button><button className="secondary-btn" onClick={onNewExpense}><CreditCard size={16}/> Add expense</button><button className="secondary-btn" disabled={loading} onClick={()=>{void load();void loadProducts()}}><Activity size={16}/> {loading?'Refreshing…':'Refresh'}</button></div></div>
@@ -141,20 +146,20 @@ export default function OwnerOverview({today,name,customers,subscriptions,onNewS
     <div className="pro-profit-card pro-profit-cost"><span><Wallet size={16}/> Current month expenses</span><strong>{shown(actualStats.accrued)}</strong><small>{monthLabel(actualMonth)} · {shown(actualStats.accruedFees)} transfer fees included</small></div>
    </div>
    <div className="pro-bank-grid">
-    <div className="pro-bank-card pro-bank-primary"><span>Estimated business funds today</span><strong>{ready?money(expected):'—'}</strong><small>{baseline.opening_amount===null?'Set the opening balance to start tracking':`Opening balance + recorded net cash since ${baseline.opening_date}`}</small></div>
+    <div className="pro-bank-card pro-bank-primary"><span>Estimated combined business funds today</span><strong>{ready?money(expected):'—'}</strong><small>{baseline.opening_amount===null?'Set the opening balance to start tracking':`Opening funds + all recorded cash movements since ${baseline.opening_date}`}</small></div>
     <div className="pro-bank-card"><span>Opening balance</span><strong>{ready?money(baseline.opening_amount):'—'}</strong><small>Beginning of {baseline.opening_date}</small></div>
-    <div className="pro-bank-card"><span>Actual bank balance · manual</span><strong>{ready?money(baseline.bank_balance):'—'}</strong><small>{baseline.bank_balance===null?'Not connected to your bank':`Reported as of ${baseline.bank_as_of}`}</small></div>
-    <div className="pro-bank-card"><span>Reconciliation difference</span><strong>{ready&&baseline.bank_balance!==null&&expectedAtBank!==null?money(baseline.bank_balance-expectedAtBank):'—'}</strong><small>Actual bank minus estimated business funds on snapshot date</small></div>
+    <div className="pro-bank-card"><span>Reported balance · manual</span><strong>{ready?money(baseline.bank_balance):'—'}</strong><small>{baseline.bank_balance===null?'No balance entered; not connected to any bank':`Reported as of ${baseline.bank_as_of}`}</small></div>
+    <div className="pro-bank-card"><span>Snapshot vs combined funds · not bank reconciliation</span><strong>{ready&&baseline.bank_balance!==null&&expectedAtBank!==null?money(baseline.bank_balance-expectedAtBank):'—'}</strong><small>Difference across all payment methods; meaningful only if snapshot includes every business fund.</small></div>
    </div>
    {form&&<form className="pro-balance-form" onSubmit={save}>
-    <div className="pro-balance-intro"><b>Set your opening & bank balances</b><p className="muted">For example, enter the balance at the start of this month before recording your first transactions. Enter today's actual bank amount separately; it will never be counted as extra revenue.</p></div>
+    <div className="pro-balance-intro"><b>Set combined opening funds and a reported snapshot</b><p className="muted">Enter combined business opening funds (bank, cash and other accounts) before the first recorded transactions. A bank-only balance can be recorded for reference but is not directly comparable to combined funds. Neither balance counts as revenue.</p></div>
     <label>Opening date<input type="date" value={draft.opening_date} max={today} onChange={e=>setDraft(v=>({...v,opening_date:e.target.value}))} required disabled={saving}/></label>
-    <label>Opening balance (LKR)<input type="number" step="0.01" value={draft.opening_amount??''} onChange={e=>amountField('opening_amount',e.target.value)} placeholder="Not set" disabled={saving}/></label>
+    <label>Combined opening funds (LKR)<input type="number" step="0.01" value={draft.opening_amount??''} onChange={e=>amountField('opening_amount',e.target.value)} placeholder="Not set" disabled={saving}/></label>
     <label>Bank balance as of<input type="date" value={draft.bank_as_of} max={today} onChange={e=>setDraft(v=>({...v,bank_as_of:e.target.value}))} required disabled={saving}/></label>
-    <label>Actual bank balance (LKR)<input type="number" step="0.01" value={draft.bank_balance??''} onChange={e=>amountField('bank_balance',e.target.value)} placeholder="Optional" disabled={saving}/></label>
+    <label>Reported balance / bank snapshot (LKR)<input type="number" step="0.01" value={draft.bank_balance??''} onChange={e=>amountField('bank_balance',e.target.value)} placeholder="Optional" disabled={saving}/></label>
     {!priorHasRecords&&<label>Previous month profit · {monthLabel(prevActualMonth)} (optional)<input type="number" step="0.01" value={draft.previous_profit_month===prevActualMonth?draft.previous_profit_amount??'':''} onChange={e=>setDraft(v=>({...v,previous_profit_month:prevActualMonth,previous_profit_amount:e.target.value===''?null:Number(e.target.value)}))} placeholder="Only enter if known" disabled={saving}/></label>}
     <label>Profit from before opening date (optional)<input type="number" step="0.01" value={draft.prior_result??''} onChange={e=>amountField('prior_result',e.target.value)} placeholder="Only if known" disabled={saving}/></label>
-    <div><button type="button" className="secondary-btn" disabled={saving||draft.bank_balance===null} onClick={()=>void calculateOpening()}>Calculate opening balance</button><p className="muted pro-note">Uses actual bank balance less recorded net cash since opening date. Assumes all movements are recorded.</p></div><p className="muted">Prior profit is a separate historical figure, not your opening bank balance. Leave blank if you don't know it.</p>
+    <div><button type="button" className="secondary-btn" disabled={saving||draft.bank_balance===null} onClick={()=>void calculateOpening()}>Calculate opening balance</button><p className="muted pro-note">Uses a combined-funds snapshot less all recorded cash movements, including cash and bank/other payment methods. Do not use a bank-only snapshot unless it covers all business funds and movements.</p></div><p className="muted">Prior profit is a separate historical figure, not your opening bank balance. Leave blank if you don't know it.</p>
     <div className="form-actions"><button type="button" className="secondary-btn" disabled={saving} onClick={()=>setForm(false)}>Cancel</button><button className="primary-btn" disabled={saving}><Save size={16}/> {saving?'Saving…':'Save balances'}</button></div>
    </form>}
    <p className="muted pro-note">This is a manual reconciliation of all recorded cash movements, not a live bank connection. Cash in hand, transfers and withdrawals not entered in CRM may cause differences.</p>
@@ -162,7 +167,7 @@ export default function OwnerOverview({today,name,customers,subscriptions,onNewS
 
   <div className="pro-section-heading"><div><h2>{monthLabel(month)} · performance</h2><p className="muted">Recorded business result, separate from available funds</p></div><button className="secondary-btn" onClick={onAnalytics}><ChartNoAxesCombined size={16}/> Product & sales analytics</button></div>
   <div className="metrics-grid">
-   {[{label:'Booked sales',val:shown(current.booked),sub:ready?current.count+' orders · '+change(current.booked,previous.booked):'Loading',icon:ShoppingBag,tone:'red'},
+   {[{label:'Booked sales',val:shown(current.booked),sub:ready?current.count+' orders · '+change(current.booked,month===actualMonth?priorComparable.booked:previous.booked,hasProfitRecords(data.orders,data.expenses,data.refunds,prevMonth+'-01',month===actualMonth?priorComparableEnd:monthEnd(prevMonth)),month===actualMonth):'Loading',icon:ShoppingBag,tone:'red'},
    {label:'Accrued expenses',val:shown(current.accrued),sub:ready?money(current.accruedFees)+' transfer fees included · '+money(current.pending)+' pending':'Loading',icon:Wallet,tone:'orange'},
    {label:'Recorded net result',val:shown(current.profit),sub:'Sales − completed refunds − recorded expenses',icon:ChartNoAxesCombined,tone:current.profit>=0?'green':'red'}].map(x=><div className="metric-card" key={x.label}><div className="metric-top"><span>{x.label}</span><div className={'metric-icon '+x.tone}><x.icon size={18}/></div></div><strong>{x.val}</strong><small>{x.sub}</small></div>)}
   </div>
@@ -175,12 +180,12 @@ export default function OwnerOverview({today,name,customers,subscriptions,onNewS
  <div className="pro-chart-totals"><div><span><i className="pro-legend-dot sales"/> Booked sales</span><strong>{shown(graphSales)}</strong></div><div><span><i className="pro-legend-dot costs"/> Expenses incl. fees</span><strong>{shown(graphExpenses)}</strong></div></div>
  <div className="pro-graph-scroll"><div className={'chart-wrap pro-chart-inner '+(chartRange==='month'?'pro-full-month':'')}><ResponsiveContainer width="100%" height="100%"><BarChart data={ready?graphRows:[]} margin={{top:12,right:12,bottom:12,left:3}} barCategoryGap="22%" maxBarSize={32}><CartesianGrid stroke="#393941" vertical={false} strokeDasharray="3 3"/><XAxis dataKey="label" tick={{fill:'#c4c4ce',fontSize:11}} axisLine={false} tickLine={false} minTickGap={12}/><YAxis width={51} tick={{fill:'#c4c4ce',fontSize:11}} axisLine={false} tickLine={false} tickFormatter={value=>value>=1000?(value/1000).toFixed(value%1000===0?0:1)+'k':String(value)}/><Tooltip formatter={x=>money(Number(x))} cursor={{fill:'rgba(255,255,255,.06)'}} contentStyle={{background:'#18181e',border:'1px solid #494954',borderRadius:10,color:'#fff'}} labelStyle={{color:'#fff',fontWeight:600}}/><Bar dataKey="Sales" name="Booked sales" fill="#43bf9c" radius={[5,5,0,0]}/><Bar dataKey="Expenses" name="Expenses incl. fees" fill="#f0ad59" radius={[5,5,0,0]}/></BarChart></ResponsiveContainer></div></div>
  {ready&&!graphRows.some(x=>x.Sales||x.Expenses)&&<p className="muted pro-chart-note">No sales or expenses recorded in this range.</p>}<p className="muted pro-chart-note">Tap a bar for daily amounts in LKR. Full-month view can scroll horizontally on smaller screens.</p></div>
-   <div className="panel quick-panel"><div className="panel-heading"><div><h2>Previous month</h2><p className="muted">{monthLabel(prevMonth)}</p></div><span className="pill">COMPARE</span></div><div className="pulse-row"><ShoppingBag size={17}/><div><b>{shown(previous.booked)}</b><small>Booked sales</small></div></div><div className="pulse-row"><Wallet size={17}/><div><b>{shown(previous.accrued)}</b><small>Accrued expenses</small></div></div><div className="pulse-row"><Activity size={17}/><div><b>{shown(previous.profit)}</b><small>Recorded net result</small></div></div><div className="pulse-row"><Users size={17}/><div><b>{customers} customers</b><small>Total customer records</small></div></div><div className="pulse-row"><Wifi size={17}/><div><b>{subscriptions} active</b><small>VPN subscription records</small></div></div><button className="secondary-btn" onClick={onFinance}>Open finance <ArrowUpRight size={14}/></button></div></div>
+   <div className="panel quick-panel"><div className="panel-heading"><div><h2>Previous month</h2><p className="muted">{monthLabel(prevMonth)}</p></div><span className="pill">COMPARE</span></div><div className="pulse-row"><ShoppingBag size={17}/><div><b>{shown(previous.booked)}</b><small>Booked sales</small></div></div><div className="pulse-row"><Wallet size={17}/><div><b>{shown(previous.accrued)}</b><small>Accrued expenses</small></div></div><div className="pulse-row"><Activity size={17}/><div><b>{shown(previous.profit)}</b><small>Recorded net result</small></div></div><div className="pulse-row"><Users size={17}/><div><b>{customers??'—'} customers</b><small>Total customer records</small></div></div><div className="pulse-row"><Wifi size={17}/><div><b>{subscriptions??'—'} active</b><small>VPN subscription records</small></div></div><button className="secondary-btn" onClick={onFinance}>Open finance <ArrowUpRight size={14}/></button></div></div>
   <div className="panel pro-product-performance">
    <div className="panel-heading"><div><h2>Product sales this month</h2><p className="muted">{monthLabel(actualMonth)} · product revenue after discounts and received payments</p></div><button className="secondary-btn" onClick={onAnalytics}>Product analytics <ArrowUpRight size={14}/></button></div>
    <div className="pro-product-leader"><span>Top-selling product</span><b>{productReady?(productReport.leaderBySales?overviewProductName(productReport.leaderBySales.name):'No recorded sales'):'—'}</b><strong>{productReady&&productReport.leaderBySales?money(productReport.leaderBySales.booked):'—'}</strong></div>
    {productError?<p className="error-text" role="alert">{productError}</p>:!productReady?<p className="muted">Loading product sales…</p>:<div className="pro-product-grid">{productRows.map((row,i)=><article className="pro-product-card" key={row.key}><div><b>{overviewProductName(row.name)}</b><span className="pill">{i===0&&row.booked>0?'TOP SALES':row.division}</span></div><strong>{money(row.booked)}</strong><small>Booked sales · {row.units} units</small><div className="pro-product-cash"><span>Cash received <b>{money(row.received)}</b></span><span>After refunds <b>{money(row.netCash)}</b></span><span>Direct expenses incl. fees <b>{money(row.directExpenses)}</b></span><span>Product result* <b>{money(row.provisionalProfit)}</b></span></div></article>)}</div>}
-   {productReady&&<p className="muted pro-note">Shared / unassigned expenses: {money(productReport.sharedExpenseTotal)} incl. fees. *Product result excludes shared costs and unallocated refunds.</p>}
+   {productReady&&<p className="muted pro-note">Shared / unassigned expenses: {money(productReport.sharedExpenseTotal)} incl. fees. {productReport.totalDirectExpenses===0?'No expenses assigned directly to products. ':''} *Product result excludes shared costs and unallocated refunds; unlinked expenses are not deducted from individual products.</p>}
    {productReady&&(productReport.unallocatedCash!==0||productReport.unallocatedRefunds!==0||productReport.unallocatedBooked!==0)&&<p className="muted pro-note">Some mixed-product or unknown records cannot be attributed to a single product. See Analytics for unallocated amounts and details.</p>}
   </div>
   <VpnSalesBreakdown data={productData} period={productPeriod} ready={productReady} error={productError}/>
