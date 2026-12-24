@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { Activity, ArrowDownRight, ArrowUpRight, Banknote, CalendarDays, ChartNoAxesCombined, CreditCard, Landmark, Plus, Save, ShieldCheck, ShoppingBag, Users, Wallet, Wifi } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { supabase } from '../lib/supabase'
-import { inferredOpening, monthEnd, parseBaseline, periodSummary, previousMonth, projectedFunds } from '../lib/overview-finance'
+import { expenseCategoryBreakdown, hasProfitRecords, inferredOpening, monthEnd, parseBaseline, periodSummary, previousMonth, profitGrowth, projectedFunds } from '../lib/overview-finance'
 import type { Baseline, ExpenseTotal, FinanceEvent, OrderTotal, RefundTotal } from '../lib/overview-finance'
 import '../overview.css'
 type Page<T>={data:T[]|null;error:{message:string}|null}
@@ -23,6 +23,7 @@ type Data={orders:OrderTotal[];expenses:ExpenseTotal[];refunds:RefundTotal[];eve
 const empty:Data={orders:[],expenses:[],refunds:[],events:[]}
 export default function OwnerOverview({today,name,customers,subscriptions,onNewSale,onNewExpense,onAnalytics,onFinance}:{today:string;name:string;customers:number;subscriptions:number;onNewSale:()=>void;onNewExpense:()=>void;onAnalytics:()=>void;onFinance:()=>void}){
  const [month,setMonth]=useState(today.slice(0,7))
+ const [chartRange,setChartRange]=useState<'week'|'month'>('week')
  const [baseline,setBaseline]=useState<Baseline>(()=>parseBaseline(null,today))
  const [draft,setDraft]=useState<Baseline>(()=>parseBaseline(null,today))
  const [form,setForm]=useState(false)
@@ -43,7 +44,7 @@ export default function OwnerOverview({today,name,customers,subscriptions,onNewS
    const from=b.opening_date<previous?b.opening_date:previous
    const [orders,expenses,refunds,events]=await Promise.all([
     allRows<OrderTotal>((a,z)=>supabase.from('orders').select('order_date,total_amount,status').gte('order_date',from).lte('order_date',today).order('order_date').order('id').range(a,z)),
-    allRows<ExpenseTotal>((a,z)=>supabase.from('expenses').select('expense_date,amount,payment_status,transfer_fee').gte('expense_date',from).lte('expense_date',today).order('expense_date').order('id').range(a,z)),
+    allRows<ExpenseTotal>((a,z)=>supabase.from('expenses').select('expense_date,amount,payment_status,transfer_fee,category').gte('expense_date',from).lte('expense_date',today).order('expense_date').order('id').range(a,z)),
     allRows<RefundTotal>((a,z)=>supabase.from('refunds').select('refund_date,amount,status').gte('refund_date',from).lte('refund_date',today).order('refund_date').order('id').range(a,z)),
     allRows<FinanceEvent>((a,z)=>supabase.from('financial_transactions').select('occurred_on,event_type,amount,expense_transfer_fee').gte('occurred_on',from).lte('occurred_on',today).in('event_type',['PAYMENT_RECEIVED','EXPENSE_PAID','REFUND']).order('occurred_on').order('id').range(a,z))
    ])
@@ -55,7 +56,7 @@ export default function OwnerOverview({today,name,customers,subscriptions,onNewS
  const save=async(e:FormEvent)=>{
   e.preventDefault();if(saving)return
   if(!draft.opening_date||draft.opening_date>today||!draft.bank_as_of||draft.bank_as_of>today){setError('Enter a valid balance date no later than today.');return}
-  if([draft.opening_amount,draft.bank_balance,draft.prior_result].some(n=>n!==null&&(!Number.isFinite(n)||Math.abs(n)>=1e12||Math.abs(n*100-Math.round(n*100))>0.0001))){setError('Enter valid LKR amounts with no more than two decimal places.');return}
+  if([draft.opening_amount,draft.bank_balance,draft.prior_result,draft.previous_profit_amount??null].some(n=>n!==null&&(!Number.isFinite(n)||Math.abs(n)>=1e12||Math.abs(n*100-Math.round(n*100))>0.0001))){setError('Enter valid LKR amounts with no more than two decimal places.');return}
   if(draft.prior_result!==null&&draft.opening_amount===null){setError('Set the opening balance and its date before entering earlier profit.');return}
   setSaving(true);setNotice('');setError('')
   try{
@@ -80,14 +81,30 @@ export default function OwnerOverview({today,name,customers,subscriptions,onNewS
  const current=useMemo(()=>periodSummary(data.orders,data.expenses,data.refunds,data.events,month+'-01',monthEnd(month)),[data,month])
  const prevMonth=previousMonth(month)
  const previous=useMemo(()=>periodSummary(data.orders,data.expenses,data.refunds,data.events,prevMonth+'-01',monthEnd(prevMonth)),[data,prevMonth])
+
+ const actualMonth=today.slice(0,7),prevActualMonth=previousMonth(actualMonth)
+ const prevActualEnd=monthEnd(prevActualMonth)
+ const priorComparableEnd=prevActualMonth+'-'+String(Math.min(Number(today.slice(-2)),Number(prevActualEnd.slice(-2)))).padStart(2,'0')
+ const actualStats=useMemo(()=>periodSummary(data.orders,data.expenses,data.refunds,data.events,actualMonth+'-01',today),[data,actualMonth,today])
+ const prevActualStats=useMemo(()=>periodSummary(data.orders,data.expenses,data.refunds,data.events,prevActualMonth+'-01',prevActualEnd),[data,prevActualMonth,prevActualEnd])
+ const priorComparable=useMemo(()=>periodSummary(data.orders,data.expenses,data.refunds,data.events,prevActualMonth+'-01',priorComparableEnd),[data,prevActualMonth,priorComparableEnd])
+ const priorHasRecords=hasProfitRecords(data.orders,data.expenses,data.refunds,prevActualMonth+'-01',prevActualEnd)
+ const priorHasComparable=hasProfitRecords(data.orders,data.expenses,data.refunds,prevActualMonth+'-01',priorComparableEnd)
+ const manualPrior=baseline.previous_profit_month===prevActualMonth?baseline.previous_profit_amount??null:null
+ const priorProfit=priorHasRecords?prevActualStats.profit:manualPrior
+ const comparableProfit=priorHasComparable?priorComparable.profit:(today===monthEnd(actualMonth)?priorProfit:null)
+ const growth=profitGrowth(actualStats.profit,comparableProfit)
+ const categories=useMemo(()=>expenseCategoryBreakdown(data.expenses,actualMonth+'-01',today),[data,actualMonth,today])
  const expected=ready?projectedFunds(baseline,data.events,today):null
  const expectedAtBank=ready?projectedFunds(baseline,data.events,baseline.bank_as_of):null
  const historicProfit=baseline.prior_result===null||baseline.opening_amount===null?null:baseline.prior_result+periodSummary(data.orders,data.expenses,data.refunds,data.events,baseline.opening_date,today).profit
  const chart=useMemo(()=>Array.from({length:Number(monthEnd(month).slice(-2))},(_,i)=>{
   const key=month+'-'+String(i+1).padStart(2,'0')
   const p=periodSummary(data.orders,data.expenses,data.refunds,data.events,key,key)
-  return {day:i+1,Sales:p.booked,Expenses:p.accrued}
+  return {day:i+1,label:new Date(key+'T00:00:00').toLocaleDateString('en',{month:'short',day:'numeric'}),Sales:p.booked,Expenses:p.accrued}
  }).filter(x=>month<today.slice(0,7)||x.day<=Number(today.slice(-2))),[data,month,today])
+ const graphRows=chartRange==='week'?chart.slice(-7):chart
+ const graphSales=graphRows.reduce((sum,x)=>sum+x.Sales,0),graphExpenses=graphRows.reduce((sum,x)=>sum+x.Expenses,0)
  const shown=(n:number)=>ready?money(n):'—'
  const change=(now:number,before:number)=>before>0?((now-before)/before*100).toFixed(1)+'% vs last month':'No previous-month baseline'
  const amountField=(field:'opening_amount'|'bank_balance'|'prior_result',value:string)=>setDraft(v=>({...v,[field]:value===''?null:Number(value)}))
@@ -96,7 +113,18 @@ export default function OwnerOverview({today,name,customers,subscriptions,onNewS
   <div className="analytics-filter panel month-toolbar"><label><CalendarDays size={16}/> Reporting month <input type="month" value={month} max={today.slice(0,7)} onChange={e=>{if(e.target.value)setMonth(e.target.value)}}/></label><span className="muted">Business dates · Asia/Colombo · LKR</span></div>
   {error&&<p role="alert" className="error-text">{error}</p>}{notice&&<p role="status" className="success-text">{notice}</p>}
   <div className="pro-bank panel">
-   <div className="panel-heading"><div><p className="eyebrow">CASH POSITION</p><h2><Landmark size={19}/> Business funds</h2><p className="muted">Opening cash and actual bank balance are not income.</p></div><button className="secondary-btn" disabled={loading||saving||!ready} onClick={()=>{setDraft(baseline);setForm(v=>!v);setError('')}}>{form?'Close':'Manage balances'}</button></div>
+   <div className="panel-heading"><div><p className="eyebrow">CASH POSITION</p><h2><Landmark size={19}/> Business funds</h2><p className="muted">Cash position and monthly business performance. Opening cash is not income.</p></div><button className="secondary-btn" disabled={loading||saving||!ready} onClick={()=>{setDraft({...baseline,previous_profit_month:prevActualMonth,previous_profit_amount:baseline.previous_profit_month===prevActualMonth?baseline.previous_profit_amount??null:null});setForm(v=>!v);setError('')}}>{form?'Close':'Manage balances'}</button></div>
+
+   <div className="pro-profit-strip" aria-label="Current and previous month profit">
+    <div className="pro-profit-card pro-profit-current">
+     <span><ChartNoAxesCombined size={16}/> Current month profit</span>
+     <strong className={actualStats.profit<0?'pro-loss':''}>{shown(actualStats.profit)}</strong>
+     <small>{monthLabel(actualMonth)} · through {today}</small>
+     <div className="pro-growth-indicator"><span className="pro-growth-label">Profit growth</span>{ready&&growth!==null?<b className={growth.difference>=0?'pro-positive':'pro-loss'}>{growth.percent!==null?(growth.percent>=0?'+':'')+growth.percent.toFixed(1)+'%':(growth.difference>=0?'+':'')+money(growth.difference)}</b>:<b>Not available</b>}<small>vs previous month to the same day</small></div>
+    </div>
+    <div className="pro-profit-card"><span><CalendarDays size={16}/> Previous month profit</span><strong className={priorProfit!==null&&priorProfit<0?'pro-loss':''}>{ready&&priorProfit!==null?money(priorProfit):ready?'Not recorded':'—'}</strong><small>{monthLabel(prevActualMonth)} · {priorHasRecords?'recorded business result':manualPrior!==null?'manually recorded total':'no CRM profit records'}</small>{ready&&!priorHasRecords&&<small>Use Manage balances to enter a known previous-month profit.</small>}</div>
+    <div className="pro-profit-card pro-profit-cost"><span><Wallet size={16}/> Current month expenses</span><strong>{shown(actualStats.accrued)}</strong><small>{monthLabel(actualMonth)} · {shown(actualStats.accruedFees)} transfer fees included</small></div>
+   </div>
    <div className="pro-bank-grid">
     <div className="pro-bank-card pro-bank-primary"><span>Estimated business funds today</span><strong>{ready?money(expected):'—'}</strong><small>{baseline.opening_amount===null?'Set the opening balance to start tracking':`Opening balance + recorded net cash since ${baseline.opening_date}`}</small></div>
     <div className="pro-bank-card"><span>Opening balance</span><strong>{ready?money(baseline.opening_amount):'—'}</strong><small>Beginning of {baseline.opening_date}</small></div>
@@ -109,11 +137,18 @@ export default function OwnerOverview({today,name,customers,subscriptions,onNewS
     <label>Opening balance (LKR)<input type="number" step="0.01" value={draft.opening_amount??''} onChange={e=>amountField('opening_amount',e.target.value)} placeholder="Not set" disabled={saving}/></label>
     <label>Bank balance as of<input type="date" value={draft.bank_as_of} max={today} onChange={e=>setDraft(v=>({...v,bank_as_of:e.target.value}))} required disabled={saving}/></label>
     <label>Actual bank balance (LKR)<input type="number" step="0.01" value={draft.bank_balance??''} onChange={e=>amountField('bank_balance',e.target.value)} placeholder="Optional" disabled={saving}/></label>
+    {!priorHasRecords&&<label>Previous month profit · {monthLabel(prevActualMonth)} (optional)<input type="number" step="0.01" value={draft.previous_profit_month===prevActualMonth?draft.previous_profit_amount??'':''} onChange={e=>setDraft(v=>({...v,previous_profit_month:prevActualMonth,previous_profit_amount:e.target.value===''?null:Number(e.target.value)}))} placeholder="Only enter if known" disabled={saving}/></label>}
     <label>Profit from before opening date (optional)<input type="number" step="0.01" value={draft.prior_result??''} onChange={e=>amountField('prior_result',e.target.value)} placeholder="Only if known" disabled={saving}/></label>
     <div><button type="button" className="secondary-btn" disabled={saving||draft.bank_balance===null} onClick={()=>void calculateOpening()}>Calculate opening balance</button><p className="muted pro-note">Uses actual bank balance less recorded net cash since opening date. Assumes all movements are recorded.</p></div><p className="muted">Prior profit is a separate historical figure, not your opening bank balance. Leave blank if you don't know it.</p>
     <div className="form-actions"><button type="button" className="secondary-btn" disabled={saving} onClick={()=>setForm(false)}>Cancel</button><button className="primary-btn" disabled={saving}><Save size={16}/> {saving?'Saving…':'Save balances'}</button></div>
    </form>}
    <p className="muted pro-note">This is a manual reconciliation of all recorded cash movements, not a live bank connection. Cash in hand, transfers and withdrawals not entered in CRM may cause differences.</p>
+  </div>
+
+  <div className="panel pro-expense-analysis">
+   <div className="panel-heading"><div><h2>Current month expense analysis</h2><p className="muted">{monthLabel(actualMonth)} · recorded costs including transfer fees</p></div><span className="pill">{ready?categories.length+' CATEGORIES':'LOADING'}</span></div>
+   <div className="pro-cost-totals"><div><small>Base expenses</small><b>{shown(actualStats.accruedBase)}</b></div><div><small>Transfer fees</small><b>{shown(actualStats.accruedFees)}</b></div><div><small>Total cost</small><b>{shown(actualStats.accrued)}</b></div></div>
+   <div className="pro-category-list">{ready&&categories.length?categories.map(row=><div className="pro-category-row" key={row.category}><span>{row.category}</span><div className="pro-category-track"><div style={{width:actualStats.accrued>0?(row.amount/actualStats.accrued*100)+'%':'0%'}}/></div><b>{money(row.amount)}</b><small>{actualStats.accrued>0?(row.amount/actualStats.accrued*100).toFixed(1)+'%':'0%'}</small></div>):<p className="muted">{ready?'No expenses recorded for this month.':'Loading expenses…'}</p>}</div>
   </div>
   <div className="pro-section-heading"><div><h2>{monthLabel(month)} · performance</h2><p className="muted">Recorded business result, separate from available funds</p></div><button className="secondary-btn" onClick={onAnalytics}><ChartNoAxesCombined size={16}/> Growth & analytics</button></div>
   <div className="metrics-grid">
@@ -126,7 +161,10 @@ export default function OwnerOverview({today,name,customers,subscriptions,onNewS
    {label:'Net cash movement',val:shown(current.cashNet),sub:'Cash received less cash paid',icon:Banknote,tone:current.cashNet>=0?'green':'red'},
    {label:'Business result incl. earlier profit',val:ready&&historicProfit!==null?money(historicProfit):'Not set',sub:'Optional earlier profit + recorded result from opening date',icon:Activity,tone:'blue'}].map(x=><div className="metric-card" key={x.label}><div className="metric-top"><span>{x.label}</span><div className={'metric-icon '+x.tone}><x.icon size={18}/></div></div><strong>{x.val}</strong><small>{x.sub}</small></div>)}
   </div>
-  <div className="dashboard-grid"><div className="panel chart-panel"><div className="panel-heading"><div><h2>Daily sales & costs</h2><p className="muted">{monthLabel(month)} · booked sales and accrued expenses</p></div><span className="pill">LKR</span></div><div className="chart-wrap"><ResponsiveContainer width="100%" height="100%"><BarChart data={ready?chart:[]} margin={{top:8,right:8,bottom:0,left:0}}><CartesianGrid stroke="#292932" vertical={false}/><XAxis dataKey="day" tick={{fill:'#9d9da7',fontSize:10}} axisLine={false} tickLine={false}/><YAxis tick={{fill:'#9d9da7',fontSize:10}} axisLine={false} tickLine={false}/><Tooltip formatter={x=>money(Number(x))} contentStyle={{background:'#18181e',border:'1px solid #363640',borderRadius:10}}/><Bar dataKey="Sales" fill="#e32932" radius={[3,3,0,0]}/><Bar dataKey="Expenses" fill="#e5a34d" radius={[3,3,0,0]}/></BarChart></ResponsiveContainer></div></div>
+  <div className="dashboard-grid"><div className="panel chart-panel pro-daily-chart"><div className="panel-heading"><div><h2>Daily sales & costs</h2><p className="muted">{monthLabel(month)} · {graphRows.length?graphRows[0].label+' – '+graphRows[graphRows.length-1].label:'No dates'}</p></div><div className="pro-chart-switch" aria-label="Chart date range"><button type="button" className={chartRange==='week'?'selected':''} aria-pressed={chartRange==='week'} onClick={()=>setChartRange('week')}>Last 7 days</button><button type="button" className={chartRange==='month'?'selected':''} aria-pressed={chartRange==='month'} onClick={()=>setChartRange('month')}>Full month</button></div></div>
+ <div className="pro-chart-totals"><div><span><i className="pro-legend-dot sales"/> Booked sales</span><strong>{shown(graphSales)}</strong></div><div><span><i className="pro-legend-dot costs"/> Expenses incl. fees</span><strong>{shown(graphExpenses)}</strong></div></div>
+ <div className="pro-graph-scroll"><div className={'chart-wrap pro-chart-inner '+(chartRange==='month'?'pro-full-month':'')}><ResponsiveContainer width="100%" height="100%"><BarChart data={ready?graphRows:[]} margin={{top:12,right:12,bottom:12,left:3}} barCategoryGap="22%" maxBarSize={32}><CartesianGrid stroke="#393941" vertical={false} strokeDasharray="3 3"/><XAxis dataKey="label" tick={{fill:'#c4c4ce',fontSize:11}} axisLine={false} tickLine={false} minTickGap={12}/><YAxis width={51} tick={{fill:'#c4c4ce',fontSize:11}} axisLine={false} tickLine={false} tickFormatter={value=>value>=1000?(value/1000).toFixed(value%1000===0?0:1)+'k':String(value)}/><Tooltip formatter={x=>money(Number(x))} cursor={{fill:'rgba(255,255,255,.06)'}} contentStyle={{background:'#18181e',border:'1px solid #494954',borderRadius:10,color:'#fff'}} labelStyle={{color:'#fff',fontWeight:600}}/><Bar dataKey="Sales" name="Booked sales" fill="#43bf9c" radius={[5,5,0,0]}/><Bar dataKey="Expenses" name="Expenses incl. fees" fill="#f0ad59" radius={[5,5,0,0]}/></BarChart></ResponsiveContainer></div></div>
+ {ready&&!graphRows.some(x=>x.Sales||x.Expenses)&&<p className="muted pro-chart-note">No sales or expenses recorded in this range.</p>}<p className="muted pro-chart-note">Tap a bar for daily amounts in LKR. Full-month view can scroll horizontally on smaller screens.</p></div>
    <div className="panel quick-panel"><div className="panel-heading"><div><h2>Previous month</h2><p className="muted">{monthLabel(prevMonth)}</p></div><span className="pill">COMPARE</span></div><div className="pulse-row"><ShoppingBag size={17}/><div><b>{shown(previous.booked)}</b><small>Booked sales</small></div></div><div className="pulse-row"><Wallet size={17}/><div><b>{shown(previous.accrued)}</b><small>Accrued expenses</small></div></div><div className="pulse-row"><Activity size={17}/><div><b>{shown(previous.profit)}</b><small>Recorded net result</small></div></div><div className="pulse-row"><Users size={17}/><div><b>{customers} customers</b><small>Total customer records</small></div></div><div className="pulse-row"><Wifi size={17}/><div><b>{subscriptions} active</b><small>VPN subscription records</small></div></div><button className="secondary-btn" onClick={onFinance}>Open finance <ArrowUpRight size={14}/></button></div></div>
   <div className="bottom-note"><ShieldCheck size={17}/><span>Recorded net result includes the selected transfer fee (default LKR 25) per non-void expense and completed refunds. It excludes unrecorded costs and separate inventory accounting. Earlier bank balances are never treated as profit.</span></div>
  </section>
