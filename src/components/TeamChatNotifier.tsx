@@ -83,7 +83,7 @@ export default function TeamChatNotifier({userId,onOpen}:{userId:string;onOpen:(
     const previous=JSON.parse(localStorage.getItem(key)||'[]') as string[]
     if(Array.isArray(previous)&&previous.includes(id))return
     localStorage.setItem(key,JSON.stringify([...(Array.isArray(previous)?previous:[]),id].slice(-100)))
-    new Notification('Vexora Labs · New team message',{body:'Open CRM Team Chat to view it.',tag:'vexora-chat-'+userId+'-'+id,silent:false,icon:'/vex.jpg'})
+    new Notification('Vexora Labs · New team message',{body:'Open CRM Team Chat to view it.',tag:'vexora-chat-'+userId+'-'+id,silent:false,icon:'/vex-logo.webp'})
    }catch{/* Native alerts may be unsupported; keep the in-app badge. */}
   }
   const channel=supabase.channel('crm-chat-inserts:'+userId).on('postgres_changes',{event:'INSERT',schema:'public',table:'crm_chat_messages'},payload=>{
@@ -126,6 +126,6 @@ export default function TeamChatNotifier({userId,onOpen}:{userId:string;onOpen:(
  const online=state.userId===userId?state.online:null
  const label=(state.userId===userId&&state.error?'Open team chat. Unread count unavailable.':count?'Open team chat, '+count+' unread messages':'Open team chat')+(online===null?'':online.length?', '+online.length+' team members online: '+online.join(', '):', no other team members online')
  return <><button type="button" className="team-chat-notifier" onClick={()=>onOpen()} title={label} aria-label={label}>
-  <img src="/vex.jpg" alt="" aria-hidden="true"/>{online!==null&&<span className={'team-chat-notifier-presence'+(online.length>0?' online':'')} aria-hidden="true"/>}{count>0&&<span className="team-chat-notifier-count" aria-hidden="true">{count>99?'99+':count}</span>}
- </button>{toast&&<aside className="team-chat-toast" role="status" aria-live="polite"><button type="button" className="team-chat-toast-open" onClick={()=>{onOpen(toast.threadUserId);setToast(null)}} aria-label={'Open '+toast.name+' message'}><img src="/vex.jpg" alt=""/><span><small>{toast.broadcast?'Team broadcast':'New private message'}</small><b>{toast.name}</b><span className="team-chat-toast-preview">{toast.body}</span></span></button><button type="button" className="team-chat-toast-close" aria-label="Dismiss notification" onClick={()=>setToast(null)}><X size={16}/></button></aside>}</>
+  <img src="/vex-logo.webp" width="49" height="49" decoding="async" alt="" aria-hidden="true"/>{online!==null&&<span className={'team-chat-notifier-presence'+(online.length>0?' online':'')} aria-hidden="true"/>}{count>0&&<span className="team-chat-notifier-count" aria-hidden="true">{count>99?'99+':count}</span>}
+ </button>{toast&&<aside className="team-chat-toast" role="status" aria-live="polite"><button type="button" className="team-chat-toast-open" onClick={()=>{onOpen(toast.threadUserId);setToast(null)}} aria-label={'Open '+toast.name+' message'}><img src="/vex-logo.webp" width="36" height="36" decoding="async" alt=""/><span><small>{toast.broadcast?'Team broadcast':'New private message'}</small><b>{toast.name}</b><span className="team-chat-toast-preview">{toast.body}</span></span></button><button type="button" className="team-chat-toast-close" aria-label="Dismiss notification" onClick={()=>setToast(null)}><X size={16}/></button></aside>}</>
 }
