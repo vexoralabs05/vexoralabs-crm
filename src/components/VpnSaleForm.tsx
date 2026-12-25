@@ -17,7 +17,7 @@ export default function VpnSaleForm({canImport=true,salesMode=false,prices,onImp
  const [localPrices,setLocalPrices]=useState<VpnPrice[]>([])
  const [priceLoading,setPriceLoading]=useState(false)
  const [priceError,setPriceError]=useState('')
- const [paymentMethod,setPaymentMethod]=useState(salesMode?'CASH':'OTHER')
+ const [paymentMethod,setPaymentMethod]=useState('BANK TRANSFER')
  const [saving,setSaving]=useState(false)
  const [error,setError]=useState('')
  const [success,setSuccess]=useState('')

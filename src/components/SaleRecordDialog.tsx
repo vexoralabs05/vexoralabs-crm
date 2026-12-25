@@ -6,7 +6,7 @@ import type {RecordKind} from '../lib/sale-record'
 type Props={kind:RecordKind;orderNumber:string;customerName?:string;cap:number;today:string;earliestReceipt?:string;busy:boolean;onCancel:()=>void;onSave:(amount:number,date:string,method:string,reason:string)=>Promise<string|void>}
 const money=(n:number)=>new Intl.NumberFormat('en-LK',{style:'currency',currency:'LKR',maximumFractionDigits:2}).format(n)
 export default function SaleRecordDialog({kind,orderNumber,customerName,cap,today,earliestReceipt,busy,onCancel,onSave}:Props){
- const [amount,setAmount]=useState(''),[date,setDate]=useState(today),[method,setMethod]=useState('CASH'),[reason,setReason]=useState(''),[review,setReview]=useState(false),[error,setError]=useState('')
+ const [amount,setAmount]=useState(''),[date,setDate]=useState(today),[method,setMethod]=useState('BANK TRANSFER'),[reason,setReason]=useState(''),[review,setReview]=useState(false),[error,setError]=useState('')
  const dialog=useRef<HTMLDialogElement>(null),amountRef=useRef<HTMLInputElement>(null),confirmRef=useRef<HTMLButtonElement>(null),lock=useRef(false)
  const isPayment=kind==='payment',label=isPayment?'payment':'refund'
  useEffect(()=>{const previous=document.activeElement as HTMLElement|null;const element=dialog.current;if(!element)return;element.showModal();amountRef.current?.focus();return()=>{element.close();if(previous?.isConnected)previous.focus()}},[])
