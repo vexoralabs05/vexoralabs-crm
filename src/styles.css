@@ -656,3 +656,25 @@ tbody tr:hover td{background:rgba(117,241,251,.035)}
  .product-directory .row-actions button{flex:1 1 auto}
 }
 @media(max-width:360px){.app-shell .topbar{gap:5px;padding-inline:8px}.app-shell .top-actions{gap:5px}.app-shell .topbar .business-date-chip{font-size:10px}.app-shell .crumb{font-size:11px}}
+
+/* Phase 5C: fast, calm feedback. No position/size interpolation on data or inputs. */
+@media (prefers-reduced-motion:no-preference){
+ @keyframes crm-workspace-appear{from{opacity:.94}to{opacity:1}}
+ @keyframes crm-dialog-appear{from{opacity:.88}to{opacity:1}}
+ .app-shell .page-content>.content-section:not(.team-chat){animation:crm-workspace-appear 160ms ease-out}
+ .app-shell .modal-backdrop{animation:crm-dialog-appear 150ms ease-out}
+ .app-shell :is(.primary-btn,.secondary-btn,.icon-btn,.nav-item,.row-actions button,.renewal-tab,.renewal-count){transition:background-color .16s ease,color .16s ease,border-color .16s ease,box-shadow .16s ease}
+ .app-shell :is(.panel,.metric-card,.table-card,.pro-profit-card,.pro-bank-card){transition:border-color .18s ease,box-shadow .18s ease}
+ .app-shell :is(input,select,textarea){transition:border-color .15s ease,background-color .15s ease}
+ .app-shell button:active{transform:none}
+ .app-shell summary{transition:background-color .16s ease,border-color .16s ease}
+}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+ .app-shell .table-card tbody tr{transition:background-color .16s ease}
+ .app-shell .table-card tbody tr:hover{background-color:rgba(117,241,251,.035)}
+ .app-shell summary:hover{border-color:rgba(117,241,251,.30)}
+ .app-shell :is(.primary-btn,.secondary-btn,.icon-btn):enabled:hover{box-shadow:0 0 0 1px rgba(117,241,251,.17)}
+}
+@media (prefers-reduced-motion:reduce){
+ .app-shell,.app-shell *,.app-shell *::before,.app-shell *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;transition-delay:0ms!important;scroll-behavior:auto!important}
+}
