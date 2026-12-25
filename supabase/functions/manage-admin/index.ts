@@ -80,6 +80,48 @@ Deno.serve(async(req:Request)=>{
       if(error)return fail("permissions");
       return json({isCEO:false,permissions:sanitizePermissions(data?.permissions)});
     }
+    if(action==="change_own_password"||action==="reset_staff_password"){
+      const staffReset=action==="reset_staff_password";
+      if(staffReset&&!isCEO)return json({error:"Only a Super Admin can reset employee passwords"},403);
+      // Own changes never accept a caller supplied target. Ordinary staff
+      // reset is separately authorized in DB, excluding either protected owner.
+      if(!staffReset&&Object.prototype.hasOwnProperty.call(body,"user_id"))return json({error:"Invalid account request"},400);
+      const supplied=body.user_id,target=staffReset?(typeof supplied==="string"&&UUID.test(supplied)?supplied:null):actor.id;
+      const current=body.current_password,password=body.new_password,confirm=body.confirm_password;
+      if(!target||typeof current!=="string"||current.length<1||current.length>512||
+        typeof password!=="string"||typeof confirm!=="string"||password!==confirm||
+        password===current||password.length<12||new TextEncoder().encode(password).length>72||
+        !/[a-z]/.test(password)||!/[A-Z]/.test(password)||!/[0-9]/.test(password)||!/[^A-Za-z0-9]/.test(password))
+        return json({error:"Enter your current password and a different matching new password: 12+ characters, at most 72 UTF-8 bytes, upper/lowercase, number and symbol."},400);
+      if(!actor.email)return json({error:"Password verification requires the account's actual login email."},403);
+      const authorization=await userClient.rpc("crm_authorize_password_change",{p_target:staffReset?target:null});
+      if(authorization.error||!authorization.data)return json({error:"Password change is not authorized for this account."},403);
+      // An isolated Auth client verifies the existing password against the
+      // authenticated actor's actual email. No token from the reauth client
+      // is returned or used to replace the original caller's MFA/session.
+      const verifier=createClient(supabaseUrl,anonKey,{auth:{autoRefreshToken:false,persistSession:false,detectSessionInUrl:false}});
+      const proof=await verifier.auth.signInWithPassword({email:actor.email,password:current});
+      if(proof.error||!proof.data.user||!proof.data.session)return json({error:"Current password could not be verified. Try again or sign in anew."},403);
+      const proofMatches=proof.data.user.id===actor.id;
+      const cleanup=await verifier.auth.signOut({scope:"local"});
+      if(cleanup.error||!proofMatches)return json({error:"Password verification could not be completed. Sign in anew."},403);
+      // Reauthorize after the fresh proof; the original JWT must still be
+      // active, including AAL2 for enrolled protected owners.
+      const finalAuthorization=await userClient.rpc("crm_authorize_password_change",{p_target:staffReset?target:null});
+      if(finalAuthorization.error||typeof finalAuthorization.data!=="string")return json({error:"Password change authorization expired. Sign in anew."},403);
+      // Supabase Auth performs the password hashing and revokes the user's
+      // sessions during admin password update (no direct auth table writes).
+      const changed=await admin.auth.admin.updateUserById(target,{password});
+      if(changed.error||changed.data.user?.id!==target)return json({error:"Password change could not be confirmed. Check with the account owner before retrying.",reference:ref},409);
+      // A failure after Auth commits must not be reported as a failed password
+      // change (which could lead to a second reset). Return a safe warning.
+      try{
+        const verified=await admin.rpc("crm_complete_password_change",{p_actor:actor.id,p_target:target,p_staff_reset:staffReset,p_started_at:finalAuthorization.data});
+        if(verified.error||verified.data!==true){safeLog(ref,"password-completion-verification");return json({success:true,sessions_revoked:false,warning:"Password updated, but prior-session revocation or audit could not be independently confirmed. Contact the account owner before retrying.",reference:ref});}
+        return json({success:true,sessions_revoked:true});
+      }catch{safeLog(ref,"password-completion-indeterminate");return json({success:true,sessions_revoked:false,warning:"Password updated, but prior-session revocation or audit could not be independently confirmed. Contact the account owner before retrying.",reference:ref});}
+    }
+
     if(!isCEO)return json({error:"Only a Super Admin can manage employee accounts"},403);
 
     const currentMonth=businessToday().slice(0,7);
