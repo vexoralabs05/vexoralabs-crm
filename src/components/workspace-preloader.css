@@ -1,0 +1,12 @@
+/* Branded loading states are mounted by the real authentication/section lifecycle. */
+.workspace-preloader{--preloader-size:84px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;min-width:0;color:#d6e8ee;padding:20px;line-height:1.45}
+.workspace-preloader-boot{min-height:100vh;min-height:100dvh;background:#0b141a}
+.workspace-preloader-section.panel{--preloader-size:62px;min-height:180px;gap:9px;background:#13232c}
+.workspace-preloader-emblem{position:relative;display:grid;place-items:center;flex:none;width:var(--preloader-size);height:var(--preloader-size)}
+.workspace-preloader-emblem img{object-fit:contain;display:block;border-radius:12px;background:#fff;padding:3px;z-index:1}
+.workspace-preloader-ring{position:absolute;inset:0;border:2px solid #2e4b56;border-top-color:#7cecf5;border-right-color:#7cecf5;border-radius:50%}
+.workspace-preloader-label{font-size:14px;color:#bed0d9;overflow-wrap:anywhere}
+.workspace-preloader strong{font-size:16px;font-weight:750;letter-spacing:2.3px}
+@media(prefers-reduced-motion:no-preference){.workspace-preloader-ring{animation:workspace-preloader-turn .9s linear infinite}@keyframes workspace-preloader-turn{to{transform:rotate(360deg)}}}
+@media(prefers-reduced-motion:reduce){.workspace-preloader-ring{animation:none}}
+@media(max-width:480px){.workspace-preloader-section.panel{min-height:145px}.workspace-preloader-boot{padding:16px}}
