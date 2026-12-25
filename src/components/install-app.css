@@ -1,0 +1,9 @@
+.crm-install-control{width:100%;min-width:0;display:grid;gap:5px;color:#c4d2db;font-size:11px}
+.crm-install-sidebar{margin:0 0 9px}.crm-install-login{margin-top:8px}.crm-install-control .crm-install-button{display:flex;justify-content:center;align-items:center;gap:7px;width:100%;min-height:40px;padding:8px 9px;white-space:normal;line-height:1.2;color:#dcebf1;font-size:12px}
+.crm-install-button svg,.crm-install-installed svg{flex:0 0 auto}.crm-install-help-link{border:0;background:none;color:#85e3ec;text-decoration:underline;text-underline-offset:3px;padding:5px;min-height:32px;font-size:11px;text-align:center}
+.crm-install-control button:focus-visible,.crm-install-message:focus-visible{outline:2px solid #75f1fb;outline-offset:2px}
+.crm-install-installed{margin:0;display:flex;align-items:center;gap:7px;font-weight:650;color:#95dfba;border:1px solid #365b50;background:#17312b;border-radius:8px;padding:8px 9px;line-height:1.3}
+.crm-install-help{background:#17242b;border:1px solid #405463;border-radius:9px;padding:9px 10px;line-height:1.45;overflow-wrap:anywhere;max-height:190px;overflow:auto}
+.crm-install-help b{font-size:12px;color:#eaf1f4}.crm-install-help ol{padding-left:17px;margin:6px 0}.crm-install-help li{margin:3px 0}.crm-install-help p{margin:6px 0 0}.crm-install-help .crm-install-note{border-top:1px solid #364750;padding-top:6px;color:#b3c4cd}
+.crm-install-message{color:#c4d2db;margin:0;line-height:1.4}.crm-install-message-empty{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(max-width:720px){.crm-install-control .crm-install-button{min-height:44px}.crm-install-help-link{min-height:40px}.crm-install-sidebar .crm-install-help{max-height:min(150px,22vh)}}
