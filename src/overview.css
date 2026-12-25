@@ -145,3 +145,42 @@
 @media(prefers-reduced-motion:no-preference){.pro-revenue-svg{animation:revenue-ring-in .45s ease-out both}@keyframes revenue-ring-in{from{opacity:.25;transform:scale(.94)}to{opacity:1;transform:scale(1)}}}
 @media(max-width:600px){.pro-revenue-layout{grid-template-columns:minmax(100px,128px) minmax(0,1fr);gap:10px}.pro-revenue-ring{max-width:128px}.pro-revenue-center strong{font-size:12px}.pro-revenue-center small{font-size:10px}.pro-revenue-legend dt{font-size:12px}.pro-revenue-legend dd{font-size:14px}.pro-revenue-legend>div{gap:3px}}
 @media(max-width:350px){.pro-revenue-layout{grid-template-columns:minmax(0,1fr)}.pro-revenue-ring{max-width:138px}}
+
+/* Reference-inspired workspace, using the existing Vexora palette and recorded metrics. */
+.pro-overview-visuals{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:stretch;min-width:0}
+.pro-overview-visuals>*{min-width:0;margin:0}
+.pro-performance-chart{padding:clamp(12px,1.6vw,22px);min-width:0}
+.pro-performance-chart .panel-heading{margin-bottom:13px}
+.pro-performance-chart .panel-heading h2,.pro-performance-history .panel-heading h2{font-size:clamp(18px,1.8vw,23px);line-height:1.2;margin:4px 0}
+.pro-performance-chart .panel-heading .compact{align-self:flex-start;width:36px;height:36px;display:grid;place-items:center;padding:0}
+.pro-performance-controls{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:9px;margin-bottom:12px}
+.pro-performance-controls .pro-chart-switch{max-width:100%;flex-wrap:wrap}
+.pro-performance-chart .pro-chart-totals{grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));margin-bottom:8px}
+.pro-performance-chart .pro-chart-inner{height:260px}
+.pro-performance-chart .pro-full-month{min-width:0}
+.pro-graph-placeholder{display:grid;min-height:245px;place-items:center;color:var(--muted);border:1px dashed var(--line);border-radius:12px}
+.pro-kpi-spark{min-width:0;height:25px;margin-top:auto;color:#43bf9c;opacity:.88;overflow:hidden}
+.pro-kpi-spark.costs{color:#f0ad59}
+.pro-kpi-spark svg{display:block;width:100%;height:100%;overflow:visible}
+.pro-current-metrics .pro-profit-card{transition:transform .2s,border-color .2s,box-shadow .2s}
+.pro-current-metrics .pro-profit-card:hover{transform:translateY(-2px);border-color:#53535f;box-shadow:0 7px 17px #0003}
+.pro-performance-history{padding:clamp(12px,1.6vw,22px);min-width:0}
+.pro-performance-history .panel-heading{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+.pro-performance-history h2{display:flex;align-items:center;gap:8px}
+.pro-history-scroll{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;border:1px solid var(--line);border-radius:12px}
+.pro-history-table{border-collapse:collapse;width:100%;min-width:690px;font-size:12px;font-variant-numeric:tabular-nums}
+.pro-history-table th,.pro-history-table td{padding:10px 12px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+.pro-history-table th:first-child{text-align:left}
+.pro-history-table thead{background:#1c1c23;color:#c8c8d2}
+.pro-history-table tbody th{font-weight:600}
+.pro-history-table tbody tr:last-child>*{border:0}
+.pro-history-table tbody tr:hover{background:#ffffff08}
+.pro-history-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:12px}
+.pro-history-footer small{font-size:11px}
+.pro-history-scroll:focus-visible{outline:2px solid #ef6970;outline-offset:2px}
+@media(min-width:1250px){.pro-overview-visuals{grid-template-columns:minmax(0,1.8fr) minmax(0,1fr)}.pro-overview-visuals .pro-revenue-layout{grid-template-columns:1fr;gap:8px}.pro-overview-visuals .pro-revenue-ring{max-width:145px}.pro-performance-chart .pro-full-month{min-width:0}}
+@media(max-width:650px){.pro-performance-chart .pro-chart-inner{height:225px}.pro-performance-chart .pro-full-month{min-width:0}.pro-performance-controls{gap:6px}.pro-performance-controls .pro-chart-switch button{font-size:11px;padding:7px 8px;min-height:36px}.pro-kpi-spark{height:20px}.pro-performance-history .pro-chart-switch button{font-size:11px}.pro-history-table th,.pro-history-table td{padding:9px}.pro-performance-chart .panel-heading h2,.pro-performance-history .panel-heading h2{font-size:18px}}
+@media(prefers-reduced-motion:no-preference){.pro-current-metrics .pro-profit-card{animation:pro-widget-in .4s ease-out backwards}.pro-current-metrics .pro-profit-card:nth-child(2){animation-delay:45ms}.pro-current-metrics .pro-profit-card:nth-child(3){animation-delay:90ms}.pro-current-metrics .pro-profit-card:nth-child(4){animation-delay:135ms}@keyframes pro-widget-in{from{opacity:.6;transform:translateY(6px)}to{opacity:1;transform:none}}}
+@media(prefers-reduced-motion:reduce){.pro-current-metrics .pro-profit-card{animation:none;transition:none;transform:none}}
+.pro-ring-choice{display:inline-flex;align-items:center;gap:7px;padding:4px 5px;margin:-4px -5px;min-width:0;color:inherit;font:inherit;text-align:left;background:transparent;border:1px solid transparent;border-radius:6px;cursor:pointer}.pro-ring-choice[aria-pressed=true]{border-color:var(--line);background:#ffffff0a;color:#fff}.pro-ring-choice:focus-visible{outline:2px solid #ef6970;outline-offset:2px}.pro-ring-percent{display:block;font-size:10px;color:var(--muted);text-align:right;font-weight:500}.pro-revenue-segment{transition:opacity .25s}.pro-revenue-center small{overflow-wrap:anywhere}@media(prefers-reduced-motion:reduce){.pro-revenue-segment{transition:none}}
+.pro-current-scope .pro-sparkline-note{font-size:11px;margin-top:4px}
