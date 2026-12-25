@@ -15,6 +15,7 @@ import { EXPENSE_TRANSFER_FEE } from './lib/overview-finance'
 import TeamChatNotifier from './components/TeamChatNotifier'
 import {getMfaChallenge,MfaChallenge} from './components/OwnerMfa'
 import './admin-management.css'
+import InstallAppControl from './components/InstallAppControl'
 
 const CustomersView = lazy(() => import('./components/CustomersView'))
 const CustomerRecordDialog = lazy(() => import('./components/CustomerRecordDialog'))
@@ -96,6 +97,7 @@ function Login({ onLogin }: { onLogin: (email: string, password: string) => Prom
       {error && <p className="error-text">{error}</p>}
       <button className="primary-btn full" disabled={busy || !isSupabaseConfigured}>{busy ? 'Signing in…' : 'Sign in'} <span>↗</span></button>
       <p className="auth-foot"><ShieldCheck size={14}/> Private workspace · Authorized admins only</p>
+      <InstallAppControl placement="login"/>
     </form>
   </main>
 }
@@ -341,7 +343,7 @@ function Workspace({session,profile,adminPermissions,onSignOut}:{session:Session
           return <button key={item.label} className={`nav-item ${section === item.label ? 'active' : ''}`} aria-current={section===item.label?'page':undefined} onClick={() => { setSection(item.label) }}><Icon size={17}/><span>{item.label}</span>{item.label === 'VPN Subscriptions' && <i className="nav-count">{subscriptions}</i>}</button>
         })}</div>)}
       </nav>
-      <div className="sidebar-bottom"><div className="secure-note"><ShieldCheck size={16}/><div><b>Secure workspace</b><small>Supabase protected</small></div></div><button className="profile-row" aria-label="Sign out of the workspace" title="Sign out" onClick={signOut}>{profile.avatar_path?<img className="avatar avatar-photo" width="31" height="31" decoding="async" src={profile.avatar_path} alt={profile.display_name}/>:<div className="avatar">{profile.display_name.slice(0,1).toUpperCase()}</div>}<div className="profile-meta"><b>{profile.display_name}</b><small>{isCEO ? 'SUPER ADMIN' : profile.role}</small></div><LogOut size={16}/></button></div>
+      <div className="sidebar-bottom"><InstallAppControl/><div className="secure-note"><ShieldCheck size={16}/><div><b>Secure workspace</b><small>Supabase protected</small></div></div><button className="profile-row" aria-label="Sign out of the workspace" title="Sign out" onClick={signOut}>{profile.avatar_path?<img className="avatar avatar-photo" width="31" height="31" decoding="async" src={profile.avatar_path} alt={profile.display_name}/>:<div className="avatar">{profile.display_name.slice(0,1).toUpperCase()}</div>}<div className="profile-meta"><b>{profile.display_name}</b><small>{isCEO ? 'SUPER ADMIN' : profile.role}</small></div><LogOut size={16}/></button></div>
     </aside>
 
     <main className="main-area" ref={mainRef} tabIndex={-1} inert={mobileNav}>
