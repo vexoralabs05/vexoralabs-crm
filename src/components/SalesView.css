@@ -120,3 +120,24 @@
 .vpn-import-charge-summary span{font-size:11px;color:#aaaab5}
 .vpn-import-charge-summary b,.vpn-import-charge-summary strong{font-size:16px;overflow-wrap:anywhere}
 @media(max-width:350px){.vpn-import-charge-summary{grid-template-columns:1fr}}
+
+/* Record-only payment/refund modal: native dialog isolates focus and background. */
+.sale-record-dialog{position:fixed;inset:0;margin:auto;width:min(520px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;padding:20px;box-sizing:border-box;border:1px solid var(--line,#40404a);border-radius:16px;background:var(--panel,#1b1b21);color:var(--text,#f5f5f7);box-shadow:0 18px 64px #0008}
+.sale-record-dialog::backdrop{background:rgb(0 0 0 / 72%)}
+.sale-record-dialog form,.sale-record-fields,.sale-record-review{display:grid;gap:14px}
+.sale-record-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.sale-record-heading h2,.sale-record-heading p,.sale-record-review h3,.sale-record-review p{margin:0}
+.sale-record-heading .eyebrow{margin-bottom:7px}
+.sale-record-disclaimer{padding:12px;border:1px solid #82643e;border-radius:9px;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.sale-record-cap{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid var(--line,#40404a);border-radius:9px;font-size:13px}
+.sale-record-cap strong{font-size:18px;white-space:normal;text-align:right}
+.sale-record-fields{min-width:0;padding:0;border:0;margin:0}
+.sale-record-fields label{display:grid;gap:6px;font-size:13px;font-weight:600}
+.sale-record-fields input,.sale-record-fields select,.sale-record-fields textarea{width:100%;min-width:0;box-sizing:border-box}
+.sale-record-review dl{margin:0;display:grid;gap:8px}
+.sale-record-review dl div{display:grid;grid-template-columns:minmax(92px,1fr) minmax(0,1.4fr);gap:12px;padding-bottom:8px;border-bottom:1px solid var(--line,#40404a)}
+.sale-record-review dd{margin:0;font-weight:600;overflow-wrap:anywhere;text-align:right}
+.sale-record-actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+.sale-record-actions button{min-height:44px;flex:1}
+.sale-record-dialog :focus-visible{outline:2px solid #ef8f96;outline-offset:2px}
+@media(max-width:500px){.sale-record-dialog{padding:16px}.sale-record-fields input,.sale-record-fields textarea,.sale-record-fields select{font-size:16px}.sale-record-actions button{min-width:0}}
