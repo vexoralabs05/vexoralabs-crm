@@ -50,6 +50,9 @@ export default function TeamChatView({userId,openThread}:{userId:string;openThre
   const [newMessages,setNewMessages]=useState(0)
   const [sending,setSending]=useState(false)
   const listRef=useRef<HTMLDivElement>(null)
+  const layoutRef=useRef<HTMLDivElement>(null), threadTitleRef=useRef<HTMLElement>(null), searchRef=useRef<HTMLInputElement>(null)
+  const previousContactRef=useRef<HTMLButtonElement|null>(null), restoreListFocus=useRef(false)
+  const isMobile=()=>window.matchMedia?.('(max-width:760px)').matches??false
   const stickBottom=useRef(true), markedVisible=useRef(new Set<number>()), reading=useRef(false)
   const generation=useRef(0), requestMore=useRef(false), sendingRef=useRef(false)
   const selectedRef=useRef<Thread>(undefined)
@@ -87,15 +90,52 @@ export default function TeamChatView({userId,openThread}:{userId:string;openThre
     const restored=id===undefined?'':drafts.current.get(id)??'';draftRef.current=restored;setThread(id);setMessageError('');setDraft(restored);setBusy(id!==undefined)
   }
   useEffect(()=>{if(openThread)pick(openThread.thread)},[openThread?.version])
+  // Use the actual visual viewport on mobile, where opening the keyboard may
+  // not resize CSS vh/dvh. History remains independently scrollable.
+  useEffect(()=>{
+    const media=window.matchMedia('(max-width:760px)')
+    const viewport=window.visualViewport
+    let frame=0
+    const measure=()=>{
+      cancelAnimationFrame(frame)
+      frame=requestAnimationFrame(()=>{
+        const layout=layoutRef.current
+        if(!layout)return
+        if(media.matches){
+          const height=viewport?.height??window.innerHeight
+          layout.style.setProperty('--chat-viewport-height',Math.floor(height)+'px')
+          if(thread!==undefined&&stickBottom.current&&listRef.current)listRef.current.scrollTop=listRef.current.scrollHeight
+          if(thread!==undefined&&document.activeElement instanceof HTMLTextAreaElement&&layout.contains(document.activeElement))document.activeElement.scrollIntoView({block:'nearest',behavior:'auto'})
+        }else layout.style.removeProperty('--chat-viewport-height')
+      })
+    }
+    measure();media.addEventListener('change',measure);window.addEventListener('resize',measure);viewport?.addEventListener('resize',measure)
+    return()=>{cancelAnimationFrame(frame);media.removeEventListener('change',measure);window.removeEventListener('resize',measure);viewport?.removeEventListener('resize',measure)}
+  },[thread])
+  useEffect(()=>{
+    if(!isMobile())return
+    const frame=requestAnimationFrame(()=>{
+      if(thread!==undefined){
+        threadTitleRef.current?.focus({preventScroll:true})
+        layoutRef.current?.scrollIntoView({block:'start',behavior:'auto'})
+      }else if(restoreListFocus.current){
+        restoreListFocus.current=false
+        const target=previousContactRef.current?.isConnected?previousContactRef.current:searchRef.current
+        target?.focus({preventScroll:true});target?.scrollIntoView({block:'nearest',behavior:'auto'})
+      }
+    })
+    return()=>cancelAnimationFrame(frame)
+  },[thread])
   const markVisible=useCallback(async()=>{
     const el=listRef.current, id=selectedRef.current
     if(id===undefined||!el||document.hidden||historyRef.current.thread!==id||reading.current)return
     const bounds=el.getBoundingClientRect()
-    if(bounds.height===0||bounds.bottom<=0||bounds.top>=window.innerHeight)return
+    const viewportTop=window.visualViewport?.offsetTop??0,viewportBottom=viewportTop+(window.visualViewport?.height??window.innerHeight)
+    if(bounds.height===0||bounds.bottom<=viewportTop||bounds.top>=viewportBottom)return
     const visibleIds:number[]=[]
     for(const msg of el.querySelectorAll<HTMLElement>('[data-incoming-id]')){
       const rect=msg.getBoundingClientRect()
-      if(rect.top<Math.min(bounds.bottom,window.innerHeight)&&rect.bottom>Math.max(bounds.top,0)){const value=Number(msg.dataset.incomingId);if(value>0){visibleIds.push(value)}}
+      if(rect.top<Math.min(bounds.bottom,viewportBottom)&&rect.bottom>Math.max(bounds.top,viewportTop)){const value=Number(msg.dataset.incomingId);if(value>0){visibleIds.push(value)}}
     }
     const pending=visibleIds.filter(value=>!markedVisible.current.has(value)).slice(0,100)
     if(!pending.length)return
@@ -218,17 +258,17 @@ export default function TeamChatView({userId,openThread}:{userId:string;openThre
   const activeRows=roster.filter(x=>x.display_name.toLowerCase().includes(searchText))
   const formerRows=savedFormer.filter(id=>!roster.some(x=>x.user_id===id)&&!searchText)
   function row(id:string|null,label:string,count:number,sub:string,online=false){
-    return <button key={id??'team'} type="button" className={'team-chat-contact'+(thread===id?' selected':'')} onClick={()=>pick(id)} aria-current={thread===id?'true':undefined}>
+    return <button key={id??'team'} type="button" className={'team-chat-contact'+(thread===id?' selected':'')} onClick={e=>{previousContactRef.current=e.currentTarget;pick(id)}} aria-current={thread===id?'true':undefined}>
       {avatar(id,label)}
       <span className="team-chat-contact-name"><strong>{label}</strong><small className={online?'team-chat-online':undefined}>{online&&<i className="team-chat-online-dot"/>}{sub}</small></span>
       {count>0&&<span className="team-chat-count" aria-label={count+' unread'}>{count>99?'99+':count}</span>}
     </button>
   }
-  return <section className="content-section team-chat">
+  return <section className={'content-section team-chat'+(thread!==undefined?' team-chat-thread-open':'')}>
     <div className="page-heading"><div><p className="eyebrow">PRIVATE WORKSPACE</p><h1>Team chat</h1><p className="muted">Direct messages and team broadcasts. Only active staff have access; messages expire after 7 days.</p></div><div className="team-chat-notification-setting"><button type="button" className="secondary-btn" disabled={notificationBusy} aria-pressed={notificationOn} onClick={async()=>{setNotificationBusy(true);try{setNotificationNote(await toggleChatNotifications(userId));setNotificationOn(chatNotificationEnabled(userId))}finally{setNotificationBusy(false)}}}>{notificationOn?'Turn off desktop alerts':'Enable desktop alerts & sound'}</button><small className="muted">Browser and system notification sound settings apply.</small>{notificationNote&&<small role="status">{notificationNote}</small>}</div></div>
-    <div className={'team-chat-layout panel'+(thread!==undefined?' thread-selected':'')}>
+    <div ref={layoutRef} className={'team-chat-layout panel'+(thread!==undefined?' thread-selected':'')}>
       <aside className="team-chat-roster" aria-label="Conversations">
-        <div className="team-chat-search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search staff by name" aria-label="Search staff by name"/></div>
+        <div className="team-chat-search"><Search size={17}/><input ref={searchRef} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search staff by name" aria-label="Search staff by name"/></div>
         {rosterError&&<p className="error-text" role="alert">{rosterError}</p>}
         {(!searchText||'team broadcast'.includes(searchText))&&row(null,'Team broadcast',unreadCount(null),'Everyone on the active team')}
         <p className="team-chat-list-label">DIRECT MESSAGES</p>
@@ -239,8 +279,8 @@ export default function TeamChatView({userId,openThread}:{userId:string;openThre
       </aside>
       {thread===undefined?<div className="team-chat-placeholder"><MessageCircle size={42}/><h2>Start a conversation</h2><p className="muted">Select a staff member or broadcast to the team.</p></div>:
         <div className="team-chat-thread">
-          <header className="team-chat-header"><button type="button" className="icon-btn team-chat-back" onClick={()=>pick(undefined)} aria-label="Back to conversations"><ArrowLeft size={21}/></button>{avatar(thread,name)}<div><strong>{name}</strong><small>{thread===null?'Visible to all active staff':current?presence(current):'Read-only conversation'}</small></div><button type="button" className="icon-btn team-chat-refresh" title="Refresh messages" aria-label="Refresh messages" onClick={()=>void loadLatestRef.current?.()} disabled={busy}><RefreshCw size={17}/></button></header>
-          <div className="team-chat-messages" ref={listRef} role="log" aria-label={'Messages in '+name} aria-live="polite" onScroll={()=>{if(listRef.current){const el=listRef.current;stickBottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<65;if(stickBottom.current)setNewMessages(0)};void markVisible()}}>
+          <header ref={threadTitleRef} tabIndex={-1} aria-label={'Conversation with '+name} className="team-chat-header"><button type="button" className="icon-btn team-chat-back" onClick={()=>{restoreListFocus.current=true;pick(undefined)}} aria-label="Back to conversations"><ArrowLeft size={21}/></button>{avatar(thread,name)}<div><strong>{name}</strong><small>{thread===null?'Visible to all active staff':current?presence(current):'Read-only conversation'}</small></div><button type="button" className="icon-btn team-chat-refresh" title="Refresh messages" aria-label="Refresh messages" onClick={()=>void loadLatestRef.current?.()} disabled={busy}><RefreshCw size={17}/></button></header>
+          <div className="team-chat-messages" ref={listRef} tabIndex={0} aria-busy={busy} role="log" aria-label={'Messages in '+name} aria-live="polite" aria-relevant="additions text" onScroll={()=>{if(listRef.current){const el=listRef.current;stickBottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<65;if(stickBottom.current)setNewMessages(0)};void markVisible()}}>
             <p className="team-chat-expiry">History is retained for 7 days</p>
             {history.more&&<button type="button" className="secondary-btn team-chat-older" onClick={()=>void older()} disabled={olderBusy}>{olderBusy?'Loading…':'Load older messages'}</button>}
             {busy&&<p className="muted team-chat-empty-list">Loading messages…</p>}
@@ -258,7 +298,7 @@ export default function TeamChatView({userId,openThread}:{userId:string;openThre
           {newMessages>0&&<button type="button" className="secondary-btn team-chat-jump" aria-label="Jump to latest messages" onClick={()=>{stickBottom.current=true;setNewMessages(0);if(listRef.current)listRef.current.scrollTop=listRef.current.scrollHeight;void markVisible()}}>{newMessages} new message{newMessages===1?'':'s'} · Jump to latest ↓</button>}{messageError&&<p role="alert" className="team-chat-error error-text">{messageError}</p>}
           {rosterReady&&active?<form className="team-chat-composer" onSubmit={send}>
             {thread===null&&<label className="team-chat-broadcast-note" htmlFor="team-chat-message">Broadcast: everyone on the active team will see this message.</label>}
-            <div className="team-chat-input-row"><textarea id="team-chat-message" aria-label="Message" rows={2} maxLength={MAX_BODY} value={draft} onChange={e=>{draftRef.current=e.target.value;setDraft(e.target.value)}} placeholder="Type a message…" disabled={sending} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form?.requestSubmit()}}}/><button type="submit" className="primary-btn team-chat-send" disabled={sending||!draft.trim()} aria-label={thread===null?'Send broadcast':'Send message'}><Send size={19}/></button></div><small className="team-chat-char-count">{draft.length}/{MAX_BODY} · Shift+Enter for new line</small>
+            <div className="team-chat-input-row"><textarea id="team-chat-message" aria-label="Message" rows={2} maxLength={MAX_BODY} value={draft} onChange={e=>{draftRef.current=e.target.value;setDraft(e.target.value)}} placeholder="Type a message…" enterKeyHint="enter" disabled={sending} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&!isMobile()){e.preventDefault();e.currentTarget.form?.requestSubmit()}}}/><button type="submit" className="primary-btn team-chat-send" disabled={sending||!draft.trim()} aria-label={thread===null?'Send broadcast':'Send message'}><Send size={19}/></button></div><small className="team-chat-char-count">{draft.length}/{MAX_BODY} <span className="team-chat-keyboard-hint"> · Shift+Enter for new line</span></small>
           </form>:<p className="muted team-chat-readonly">{rosterReady?'This account is no longer active. History is read-only.':'Checking team access…'}</p>}
         </div>}
     </div>
