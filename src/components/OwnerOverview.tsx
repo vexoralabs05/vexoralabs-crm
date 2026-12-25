@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase'
 import { expenseCategoryBreakdown, hasProfitRecords, inferredOpening, monthEnd, parseBaseline, periodSummary, previousMonth, profitGrowth, projectedFunds } from '../lib/overview-finance'
 import type { Baseline, ExpenseTotal, FinanceEvent, OrderTotal, RefundTotal } from '../lib/overview-finance'
 import '../overview.css'
+import OverviewRevenueDonut from './OverviewRevenueDonut'
 import {useBusinessPeriod,BusinessPeriodPicker} from './BusinessPeriod'
 import VpnSalesBreakdown from './VpnSalesBreakdown'
 import { emptyProductSales, loadProductSales, productSalesSummary } from './analyticsMetrics'
@@ -147,6 +148,7 @@ export default function OwnerOverview({today,name,customers,subscriptions,onNewS
     <div className="pro-profit-card pro-profit-cost"><span><Wallet size={16}/> Expenses incl. fees</span><strong>{shown(current.accrued)}</strong><small>{monthLabel(month)} · {shown(current.accruedFees)} transfer fees included</small></div>
   </div>
   <div className="pro-date-summary panel"><div className="pro-date-label"><CalendarDays size={19}/><div><small>Today's business date</small><b>{formattedToday}</b><small>Asia/Colombo</small></div></div><div><small>Today's booked revenue</small><strong>{shown(dailyStats.booked)}</strong><small>{ready?dailyStats.count+' recorded sales':'Loading'}</small></div><div><small>Today's cash received</small><strong>{shown(dailyStats.cashIn)}</strong><small>Actual recorded payments</small></div></div>
+  <OverviewRevenueDonut booked={ready?current.booked:null} accrued={ready?current.accrued:null} refunds={ready?current.refunds:null} profit={ready?current.profit:null} periodLabel={monthLabel(month)+' · through '+report.through} loading={loading}/>
   <details className="pro-overview-details pro-detail-group"><summary><span><b>Business funds &amp; balances</b><small>Estimated combined funds: {ready?money(expected):'—'} · opening balance and manual snapshot</small></span><ChevronDown size={18} aria-hidden="true"/></summary><div className="pro-bank panel">
    <div className="panel-heading"><div><p className="eyebrow">CASH POSITION</p><h2><Landmark size={19}/> Business funds</h2><p className="muted">Cash position and monthly business performance. Opening cash is not income.</p></div><button className="secondary-btn" disabled={loading||saving||!ready} onClick={()=>{setDraft({...baseline,previous_profit_month:prevActualMonth,previous_profit_amount:baseline.previous_profit_month===prevActualMonth?baseline.previous_profit_amount??null:null});setForm(v=>!v);setError('')}}>{form?'Close':'Manage balances'}</button></div>
 
