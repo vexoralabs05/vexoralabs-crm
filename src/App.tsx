@@ -13,6 +13,7 @@ import type { Tables } from './types/database'
 import RenewalAlerts from './components/RenewalAlerts'
 import { EXPENSE_TRANSFER_FEE } from './lib/overview-finance'
 import TeamChatNotifier from './components/TeamChatNotifier'
+import AccountMenu from './components/AccountMenu'
 import {getMfaChallenge,MfaChallenge} from './components/OwnerMfa'
 import './admin-management.css'
 
@@ -72,7 +73,7 @@ const money = (value: number) => new Intl.NumberFormat('en-LK', {
   style: 'currency', currency: 'LKR', maximumFractionDigits: 0,
 }).format(value)
 
-function Login({ onLogin }: { onLogin: (email: string, password: string) => Promise<string | null> }) {
+function Login({ onLogin,notice }: { onLogin: (email: string, password: string) => Promise<string | null>;notice?:string }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
@@ -89,7 +90,7 @@ function Login({ onLogin }: { onLogin: (email: string, password: string) => Prom
       <img className="brand-logo" src="/vex-logo.webp" width="44" height="44" decoding="async" alt="VEXORA LABS" />
       <p className="eyebrow">VEXORA LABS · BUSINESS OS</p>
       <h1>Welcome back.</h1>
-      <p className="muted">Sign in to your business workspace.</p>
+      <p className="muted">Sign in to your business workspace.</p>{notice&&<p className="notice" role="status">{notice}</p>}
       {!isSupabaseConfigured && <div className="notice">Supabase is not configured. Add the project URL and publishable key to your environment.</div>}
       <label>Email address<input type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} placeholder="admin@company.com" required /></label>
       <label>Password<input type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter your password" required /></label>
@@ -109,6 +110,7 @@ function App(){
  const [verified,setVerified]=useState<VerifiedWorkspace|null>(null)
  const [checking,setChecking]=useState(true)
  const [authError,setAuthError]=useState('')
+ const [authNotice,setAuthNotice]=useState('')
  const [mfa,setMfa]=useState<{uid:string;factors:Awaited<ReturnType<typeof getMfaChallenge>>}|null>(null)
  const recheck=useRef<()=>void>(()=>{})
  const generation=useRef(0),activeUid=useRef<string|null>(null),signingOut=useRef(false)
@@ -162,7 +164,7 @@ function App(){
   return()=>{alive=false;generation.current+=1;activeUid.current=null;listener.subscription.unsubscribe()}
  },[])
  const signIn=async(email:string,password:string)=>{
-  signingOut.current=false
+  signingOut.current=false;setAuthNotice('')
   const {error}=await supabase.auth.signInWithPassword({email,password})
   return error?.message??null
  }
@@ -174,11 +176,11 @@ function App(){
  }
  if(mfa&&mfa.uid===activeUid.current)return <MfaChallenge key={mfa.uid} factors={mfa.factors} onVerified={()=>recheck.current()} onSignOut={signOut}/>
  if(checking&&!verified)return <div className="boot-screen"><img className="brand-logo" src="/vex-logo.webp" width="44" height="44" decoding="async" alt="VEXORA LABS"/><span role="status">Verifying secure workspace…</span></div>
- if(!verified||verified.session.user.id!==activeUid.current)return <><Login onLogin={signIn}/>{authError&&<div className="toast-error" role="alert">{authError}<button aria-label="Dismiss error" onClick={()=>setAuthError('')}><X size={14}/></button></div>}</>
- return <Workspace key={verified.session.user.id+'|'+verified.profile.role+'|'+JSON.stringify(verified.permissions)} session={verified.session} profile={verified.profile} adminPermissions={verified.permissions} onSignOut={signOut}/>
+ if(!verified||verified.session.user.id!==activeUid.current)return <><Login onLogin={signIn} notice={authNotice}/>{authError&&<div className="toast-error" role="alert">{authError}<button aria-label="Dismiss error" onClick={()=>setAuthError('')}><X size={14}/></button></div>}</>
+ return <Workspace key={verified.session.user.id+'|'+verified.profile.role+'|'+JSON.stringify(verified.permissions)} session={verified.session} profile={verified.profile} adminPermissions={verified.permissions} onSignOut={signOut} onDisplayNameSaved={name=>setVerified(current=>current&&current.session.user.id===verified.session.user.id?{...current,profile:{...current.profile,display_name:name}}:current)} onPasswordChanged={warning=>{void signOut().then(()=>{setAuthError('');setAuthNotice(warning??'Password changed. Sign in again with your new password.')})}}/>
 }
 
-function Workspace({session,profile,adminPermissions,onSignOut}:{session:Session;profile:Profile;adminPermissions:PermissionMap;onSignOut:()=>Promise<void>}){
+function Workspace({session,profile,adminPermissions,onSignOut,onDisplayNameSaved,onPasswordChanged}:{session:Session;profile:Profile;adminPermissions:PermissionMap;onSignOut:()=>Promise<void>;onDisplayNameSaved:(name:string)=>void;onPasswordChanged:(warning?:string)=>void}){
  const [requestedSection,setRequestedSection]=useState<Section>(routeSection)
  const [chatTarget,setChatTarget]=useState<{thread:string|null;version:number}|null>(null)
  const [linkedCustomer,setLinkedCustomer]=useState<string|null>(null),[recordTarget,setRecordTarget]=useState<{section:'Sales & Orders'|'VPN Subscriptions';query:string;version:number}|null>(null)
@@ -345,7 +347,7 @@ function Workspace({session,profile,adminPermissions,onSignOut}:{session:Session
     </aside>
 
     <main className="main-area" ref={mainRef} tabIndex={-1} inert={mobileNav}>
-      <header className="topbar"><div className="top-left"><button ref={menuRef} className="icon-btn mobile-menu" aria-label="Open navigation" aria-controls="workspace-sidebar" aria-expanded={mobileNav} onClick={() => setMobileNav(true)}><Menu size={20}/></button><div className="crumb">Workspace <span>/</span> {section}</div><div className="business-date-chip"><CalendarDays size={15}/><span>{new Date(businessDate+'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})}</span></div></div><div className="top-actions"><div className={'live-status workspace-status workspace-'+workspaceState} role="status" title={lastRefresh?'Last checked at '+lastRefresh+' Colombo time':undefined}><i/> {workspaceState==='ready'?'DATA READY':workspaceState==='loading'?'LOADING':'CHECK DATA'}</div>{(isCEO || adminPermissions.vpn_subscriptions?.view===true) && <RenewalAlerts businessDate={businessDate} dismissalKey={session.user.id} navigationKey={section} compact onOpen={()=>{setSection('VPN Subscriptions')}}/>}{profile.avatar_path?<img className="top-avatar top-avatar-photo" width="30" height="30" decoding="async" src={profile.avatar_path} alt={profile.display_name}/>:<div className="top-avatar">{profile.display_name.slice(0,1).toUpperCase()}</div>}</div></header>
+      <header className="topbar"><div className="top-left"><button ref={menuRef} className="icon-btn mobile-menu" aria-label="Open navigation" aria-controls="workspace-sidebar" aria-expanded={mobileNav} onClick={() => setMobileNav(true)}><Menu size={20}/></button><div className="crumb">Workspace <span>/</span> {section}</div><div className="business-date-chip"><CalendarDays size={15}/><span>{new Date(businessDate+'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})}</span></div></div><div className="top-actions"><div className={'live-status workspace-status workspace-'+workspaceState} role="status" title={lastRefresh?'Last checked at '+lastRefresh+' Colombo time':undefined}><i/> {workspaceState==='ready'?'DATA READY':workspaceState==='loading'?'LOADING':'CHECK DATA'}</div>{(isCEO || adminPermissions.vpn_subscriptions?.view===true) && <RenewalAlerts businessDate={businessDate} dismissalKey={session.user.id} navigationKey={section} compact onOpen={()=>{setSection('VPN Subscriptions')}}/>}<AccountMenu email={session.user.email??''} displayName={profile.display_name} role={isCEO?'SUPER ADMIN':profile.role} onNameSaved={onDisplayNameSaved} onPasswordChanged={onPasswordChanged} onSignOut={signOut}>{profile.avatar_path?<img className="top-avatar top-avatar-photo" width="30" height="30" decoding="async" src={profile.avatar_path} alt={profile.display_name}/>:<div className="top-avatar">{profile.display_name.slice(0,1).toUpperCase()}</div>}</AccountMenu></div></header>
       <div className="page-content">{workspaceError&&<div className="workspace-data-warning panel" role="alert"><span>{workspaceError}</span><button type="button" className="secondary-btn compact" onClick={()=>void loadWorkspace()} disabled={loading}>Refresh</button></div>}
         {isCEO&&payrollWarning&&<div className="panel"><p className="muted">Monthly salary sync needs attention. <button className="secondary-btn compact" onClick={()=>{setPayrollWarning(false);setSection('Admin Management')}}>Open Admin Management</button></p></div>}
         <SectionBoundary key={section}><Suspense fallback={<div className="panel" role="status">Loading section…</div>}>

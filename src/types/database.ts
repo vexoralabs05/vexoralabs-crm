@@ -742,6 +742,8 @@ export type Database = {
       crm_chat_read_status: {Args:{p_message_ids:number[]};Returns:{message_id:number;read_count:number;recipient_count:number}[]}
       crm_chat_mark_visible: {Args:{p_message_ids:number[]};Returns:undefined}
       crm_chat_avatars: {Args:Record<PropertyKey,never>;Returns:{user_id:string;avatar_path:string}[]}
+      crm_set_own_display_name: { Args: { p_name: string }; Returns: string }
+      crm_authorize_password_change: { Args: { p_target?: string | null }; Returns: string }
       crm_staff_performance_daily: { Args: { p_from: string; p_to: string }; Returns: Json }
       crm_staff_performance: {
         Args: { p_months?: number }
