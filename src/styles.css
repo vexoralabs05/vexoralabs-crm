@@ -70,11 +70,7 @@ body{background:radial-gradient(ellipse at 80% -15%,rgba(0,229,255,.09),transpar
 html{min-height:100%;background:#0b1116}
 body{
   min-height:100vh;
-  background:
-    linear-gradient(118deg,rgba(7,12,17,.88) 0%,rgba(8,14,19,.82) 52%,rgba(8,13,18,.88) 100%),
-    url('/bg.jpeg') center center / cover fixed no-repeat,
-    #0b1116;
-  background-attachment:fixed;
+  background:#0b1116;
 }
 #root,.app-shell{min-height:100vh;background:transparent}
 .sidebar{
@@ -124,10 +120,15 @@ tr:hover td{background:rgba(255,255,255,.018)}
   border-color:rgba(190,226,237,.16);
 }
 .auth-shell{
+  --login-background:url('/bg-desktop.webp');
   background:
     radial-gradient(ellipse at 50% 8%,rgba(0,216,238,.10),transparent 42%),
-    linear-gradient(rgba(7,12,17,.38),rgba(7,12,17,.50));
+    linear-gradient(rgba(7,12,17,.38),rgba(7,12,17,.50)),
+    linear-gradient(118deg,rgba(7,12,17,.88) 0%,rgba(8,14,19,.82) 52%,rgba(8,13,18,.88) 100%),
+    var(--login-background) center center / cover no-repeat,
+    #0b1116;
 }
+@media(max-width:760px){.auth-shell{--login-background:url('/bg-mobile.webp')}}
 .login-card{background:rgba(13,22,28,.82);border-color:rgba(190,226,237,.16)}
 .auth-glow{background:rgba(0,216,238,.08)}
 .boot-screen{background:transparent}
@@ -135,7 +136,7 @@ tr:hover td{background:rgba(255,255,255,.018)}
 .bottom-note,.admin-invite-note{background:rgba(20,30,36,.72);border-color:rgba(190,226,237,.12)}
 .status-active{background:rgba(0,216,238,.12);color:#7cecf5}
 @media(max-width:720px){
-  body{background-attachment:scroll;background-position:center top;background-size:auto 100vh}
+
   .sidebar{background:rgba(9,16,21,.96)}
   .topbar{background:rgba(10,17,22,.82)}
   .page-content{padding-top:24px}
@@ -404,7 +405,7 @@ tbody tr:hover td{background:rgba(117,241,251,.035)}
  .page-content{padding:26px 22px 36px}
  .metrics-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
  .quick-panel{display:block}
- body{background-attachment:scroll;background-position:center top;background-size:auto,auto 100dvh,auto}
+
 }
 @media(max-width:720px){
  .page-content{padding:22px 14px 32px}

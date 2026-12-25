@@ -57,7 +57,7 @@ export default function TeamChatView({userId,openThread}:{userId:string;openThre
   const loadLatestRef=useRef<(()=>Promise<void>)|null>(null)
   const pageRestore=useRef<{height:number;top:number}|null>(null)
   const unreadCount=(id:Thread)=>Number(unreads.find(row=>row.thread_user_id===id)?.unread_count??0)
-  function avatar(id:string|null|undefined,name:string,small=false){return <span className={'team-chat-avatar'+(id===null?' team-chat-team':'')+(small?' team-chat-message-avatar':'')}>{id===null?<Users size={small?15:20}/>:id&&avatars[id]?<img src={avatars[id]} alt=""/>:initial(name)}</span>}
+  function avatar(id:string|null|undefined,name:string,small=false){return <span className={'team-chat-avatar'+(id===null?' team-chat-team':'')+(small?' team-chat-message-avatar':'')}>{id===null?<Users size={small?15:20}/>:id&&avatars[id]?<img src={avatars[id]} width={small?28:40} height={small?28:40} decoding="async" loading="lazy" alt=""/>:initial(name)}</span>}
   useEffect(()=>{let alive=true;void Promise.resolve(chat.rpc('crm_chat_avatars')).then(({data,error})=>{if(alive&&!error)setAvatars(Object.fromEntries((data??[]).filter(x=>safePhoto(x.avatar_path)).map(x=>[x.user_id,x.avatar_path])))}).catch(()=>{});return()=>{alive=false}},[userId])
   useEffect(()=>{
     const receive=(event:Event)=>{
