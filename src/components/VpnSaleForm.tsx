@@ -7,7 +7,7 @@ import {colomboDate,displayDate} from './renewalDates'
 import {parseVpnOrder,exampleVpnOrder,normalizeAllowance,vpnExpiryDate,isVpnOrderComplete,LK_IP_SURCHARGE} from './vpnSaleParser'
 
 type VpnPrice=Pick<Tables<'product_prices'>,'id'|'label'|'amount'|'validity_days'|'data_allowance'|'is_active'|'effective_from'|'effective_until'>
-type Props={canImport?:boolean;salesMode?:boolean;prices?:VpnPrice[];onImported?:()=>void|Promise<void>;onBusyChange?:(busy:boolean)=>void}
+type Props={canImport?:boolean;salesMode?:boolean;prices?:VpnPrice[];onImported?:(orderNumber:string)=>void|Promise<void>;onBusyChange?:(busy:boolean)=>void}
 const currency=(n:number)=>new Intl.NumberFormat('en-LK',{style:'currency',currency:'LKR',minimumFractionDigits:0,maximumFractionDigits:2}).format(n)
 export default function VpnSaleForm({canImport=true,salesMode=false,prices,onImported,onBusyChange}:Props){
  const [raw,setRaw]=useState('')
@@ -44,7 +44,7 @@ export default function VpnSaleForm({canImport=true,salesMode=false,prices,onImp
    const {error}=await supabase.rpc('import_vpn_sale_with_ip',{p_provider_order_id:parsed.orderId,p_customer_name:customer.trim(),p_package_name:parsed.packageName,p_connection_type:parsed.connectionType,p_data_allowance:parsed.data,p_expiry_date:expiryDate,p_usage_url:parsed.usageUrl,p_raw_text:raw,p_payment_received:paid,p_payment_method:paymentMethod,p_lk_ip:lkIp})
    if(error)throw error
    setSuccess('VPN order imported. Customer, order, subscription and financial records were saved.');setRaw('');setPaid(true);setSample(false);setCustomerOverride(null);setManualIp(false)
-   try{await onImported?.()}catch{setSuccess('VPN order saved. Refresh the page to update your list.')}
+   try{await onImported?.(parsed.orderId.trim())}catch{setSuccess('VPN order saved. Refresh the page to update your list.')}
   }catch(err){setError(err&&typeof err==='object'&&'message' in err?String(err.message):'Unable to import order')}
   finally{submitLock.current=false;setSaving(false);onBusyChange?.(false)}
  }
