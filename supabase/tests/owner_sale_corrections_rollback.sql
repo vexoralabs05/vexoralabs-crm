@@ -1,10 +1,10 @@
 -- Run against a disposable/staging database with an authorized protected owner fixture.
 -- Every operation involves generated synthetic IDs and rolls back at the end.
 do $test$
-declare actor uuid; session_id uuid; d date:=(now() at time zone 'Asia/Colombo')::date;
+declare actor uuid; non_owner uuid; session_id uuid; d date:=(now() at time zone 'Asia/Colombo')::date;
  marker text:='CORR-'||substr(gen_random_uuid()::text,1,8);
  cid uuid;o uuid;other_o uuid;refund_o uuid;oi uuid;sid uuid;import_id uuid;pm uuid;stamp timestamptz;
- item jsonb:='[{"item_name":"Synthetic correction fixture","division":"OTHER","quantity":1,"unit_price":100}]'::jsonb;
+ item jsonb:='[{"item_name":"Synthetic correction fixture","division":"VPN","quantity":1,"unit_price":100}]'::jsonb;
  rejected boolean;before_count bigint;
 begin
  select sa.user_id,s.id into actor,session_id from private.protected_super_admins sa
@@ -27,7 +27,7 @@ begin
   insert into public.subscriptions(customer_id,order_item_id,provider_order_id,plan_name,start_date,expiry_date,selling_price,created_by)
    values(cid,oi,marker||'-SUB','Synthetic',d-2,d+28,100,actor) returning id into sid;
   insert into public.vpn_imports(provider_order_id,raw_text,parsed_payload,parser_version,status,subscription_id,imported_by)
-   values(marker||'-SUB','Synthetic fixture only','{}'::jsonb,'test','IMPORTED',sid,actor) returning id into import_id;
+   values(marker||'-SUB','Synthetic fixture only','{}'::jsonb,'test','CONFIRMED',sid,actor) returning id into import_id;
   insert into private.crm_sale_requests(request_key,actor_id,request_digest,order_id)
    values(marker||'-REQ',actor,'synthetic',o);
   -- Confirmation, stale snapshots and unauthorized actor are rejected.
@@ -39,6 +39,13 @@ begin
   perform set_config('request.jwt.claims','{}',true);
   rejected:=false;begin perform public.crm_delete_erroneous_sale(o,marker||'-A',stamp,'synthetic');exception when insufficient_privilege then rejected:=true;end;
   if not rejected then raise exception 'Untrusted actor could delete';end if;
+  -- Authenticated-looking non-owner identity (select existing non-CEO if available, otherwise synthetic UID).
+  select p.id into non_owner from public.profiles p where p.role<>'CEO' and p.is_active limit 1;
+  non_owner:=coalesce(non_owner,gen_random_uuid());
+  perform set_config('request.jwt.claim.sub',non_owner::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',non_owner,'role','authenticated')::text,true);
+  rejected:=false;begin perform public.crm_correct_sale_amount(o,marker||'-A',stamp,150,'Synthetic non-owner',null);exception when insufficient_privilege then rejected:=true;end;
+  if not rejected then raise exception 'Non-owner amount correction accepted';end if;
   perform set_config('request.jwt.claim.sub',actor::text,true);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',actor,'role','authenticated','session_id',session_id)::text,true);
   -- Amount-only changes preserve actual receipt and change status to partial.
