@@ -1,0 +1,31 @@
+import {useEffect,useRef,useState} from 'react'
+import type {FormEvent} from 'react'
+import {X} from 'lucide-react'
+import {validateSaleCorrection} from '../lib/sale-correction'
+import type {CorrectionKind} from '../lib/sale-correction'
+type Props={kind:CorrectionKind;orderNumber:string;customerName?:string;orderDate:string;productLabel:string;total:number;received:number;receiptCount:number;busy:boolean;onCancel:()=>void;onSave:(confirmation:string,reason:string,total:number|null,actualReceipt:number|null)=>Promise<string|void>}
+const money=(n:number)=>new Intl.NumberFormat('en-LK',{style:'currency',currency:'LKR',maximumFractionDigits:2}).format(n)
+export default function SaleCorrectionDialog({kind,orderNumber,customerName,orderDate,productLabel,total,received,receiptCount,busy,onCancel,onSave}:Props){
+ const [confirmation,setConfirmation]=useState(''),[reason,setReason]=useState(''),[newTotal,setNewTotal]=useState(String(total)),[newReceived,setNewReceived]=useState(String(received)),[correctReceipt,setCorrectReceipt]=useState(false),[review,setReview]=useState(false),[error,setError]=useState('')
+ const dialog=useRef<HTMLDialogElement>(null),first=useRef<HTMLInputElement>(null),confirm=useRef<HTMLButtonElement>(null),lock=useRef(false)
+ const deleting=kind==='delete'
+ useEffect(()=>{const prior=document.activeElement as HTMLElement|null;const element=dialog.current;if(!element)return;element.showModal();first.current?.focus();return()=>{element.close();if(prior?.isConnected)prior.focus()}},[])
+ useEffect(()=>{if(review)confirm.current?.focus();else first.current?.focus()},[review])
+ const cancel=()=>{if(!busy&&!lock.current)onCancel()}
+ const submit=async(e:FormEvent)=>{e.preventDefault();if(busy||lock.current)return;const invalid=validateSaleCorrection({kind,orderNumber,confirmation,reason,total:newTotal,received:newReceived,correctReceipt,priorReceived:received,receiptCount});if(invalid){setError(invalid);setReview(false);return}setError('');if(!review){setReview(true);return}lock.current=true;try{const message=await onSave(confirmation,reason.trim(),deleting?null:Number(newTotal),!deleting&&correctReceipt?Number(newReceived):null);if(message){setError(message);setReview(false)}}catch{setError('Could not confirm the correction. Close and refresh before retrying.');setReview(false)}finally{lock.current=false}}
+ return <dialog ref={dialog} className="sale-record-dialog" aria-labelledby="sale-correction-title" aria-describedby="sale-correction-disclaimer" onCancel={e=>{e.preventDefault();cancel()}}>
+  <form onSubmit={submit} noValidate>
+   <div className="sale-record-heading"><div><p className="eyebrow">SUPER ADMIN · {orderNumber}</p><h2 id="sale-correction-title">{deleting?'Delete mistaken sale':'Correct recorded amounts'}</h2><p className="muted">{customerName||'Customer unavailable'} · {orderDate}</p><p className="muted">{productLabel}</p></div><button type="button" className="icon-btn" aria-label="Close correction dialog" disabled={busy} onClick={cancel}><X size={20}/></button></div>
+   <p className="sale-record-disclaimer" id="sale-correction-disclaimer">{deleting?'Use only when this sale was entered by mistake. This permanently removes its order records, linked CRM subscription, provider import history and Canva entitlement if present, payment records and related ledger effects; the customer remains. This does not cancel an external VPN service or transfer money. If money was truly returned, use Refund instead.':'Use only to repair an incorrect recorded amount. The sale total and actual amount received are separate; existing receipt records stay unchanged unless explicitly corrected below. No funds are charged or returned. Unsaved changes in the normal editor are not included.'}</p>
+   <div className="sale-record-cap"><span>Current sale / received</span><strong>{money(total)} / {money(received)}</strong></div>
+   {review?<div className="sale-record-review"><h3>{deleting?'Confirm irreversible deletion':'Confirm record correction'}</h3><dl><div><dt>Order</dt><dd>{confirmation}</dd></div>{!deleting&&<><div><dt>Corrected sale total</dt><dd>{money(Number(newTotal))}</dd></div><div><dt>Actual receipt</dt><dd>{correctReceipt?money(Number(newReceived))+' (record correction)':money(received)+' (unchanged)'}</dd></div></>}<div><dt>Reason</dt><dd>{reason.trim()}</dd></div></dl><p className="muted">Confirm only if the existing records are incorrect. No payment or refund will be sent.</p></div>:<fieldset disabled={busy} className="sale-record-fields">
+   {!deleting&&<><label>Correct sale total (LKR)<input type="number" min="0" step="0.01" inputMode="decimal" value={newTotal} onChange={e=>setNewTotal(e.target.value)} required/></label>
+   <label><span><input type="checkbox" checked={correctReceipt} disabled={receiptCount!==1} onChange={e=>setCorrectReceipt(e.target.checked)}/> Also correct the actual receipt recorded by mistake</span></label>
+   {receiptCount!==1&&<small className="muted">Receipt correction requires exactly one existing received payment. Use Payment for genuinely new money and Refund for genuine returned money.</small>}
+   {correctReceipt&&<label>Actual amount received (LKR)<input type="number" min="0" step="0.01" inputMode="decimal" value={newReceived} onChange={e=>setNewReceived(e.target.value)} required/><small>Zero removes an erroneously recorded receipt; it is not a refund.</small></label>}</>}
+   <label>Type exact order number: {orderNumber}<input ref={first} autoComplete="off" value={confirmation} onChange={e=>setConfirmation(e.target.value)} required/></label><label>Correction reason<textarea value={reason} onChange={e=>setReason(e.target.value)} rows={3} maxLength={500} required/></label></fieldset>}
+   {error&&<p className="error-text" role="alert">{error}</p>}
+   <div className="sale-record-actions"><button type="button" className="secondary-btn" disabled={busy} onClick={review?()=>setReview(false):cancel}>{review?'Back to edit':'Cancel'}</button><button ref={confirm} type="submit" className={deleting?'secondary-btn danger-btn':'primary-btn'} disabled={busy}>{busy?'Saving…':review?(deleting?'Permanently delete sale':'Confirm correction'):(deleting?'Review deletion':'Review correction')}</button></div>
+  </form>
+ </dialog>
+}
