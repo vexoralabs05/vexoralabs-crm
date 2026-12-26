@@ -3,7 +3,7 @@ create table public.crm_sale_correction_audit(
  id uuid primary key default gen_random_uuid(),created_at timestamptz not null default now(),
  actor_id uuid not null,order_id uuid not null,order_number text not null,order_date date not null,
  operation text not null check(operation in ('DELETE_ERROR','CORRECT_AMOUNT')),
- reason text not null check(char_length(reason) between 1 and 300),
+ reason text not null check(char_length(reason) between 1 and 500),
  old_total numeric(14,2) not null,new_total numeric(14,2),old_received numeric(14,2) not null,new_received numeric(14,2),
  item_count integer not null,subscription_count integer not null,import_count integer not null,canva_count integer not null
 );
@@ -20,12 +20,12 @@ as $$
 declare o public.orders%rowtype; received numeric; expected_count integer; actual_count integer;
 begin
  if auth.uid() is null or not private.is_vexora_ceo() then raise exception 'Super Admin access required' using errcode='42501';end if;
- if coalesce(char_length(btrim(p_reason)),0) not between 1 and 300 then raise exception 'Enter a correction reason (1–300 characters)';end if;
+ if coalesce(char_length(btrim(p_reason)),0) not between 1 and 500 then raise exception 'Enter a correction reason (1–500 characters)';end if;
  select * into o from public.orders where id=p_order_id for update;
  if not found then raise exception 'Sale not found; refresh before retrying';end if;
  if p_order_number is distinct from o.order_number then raise exception 'Type the exact order number to confirm';end if;
  if p_expected_updated_at is null or p_expected_updated_at is distinct from o.updated_at then raise exception 'Sale changed. Refresh and review before retrying';end if;
- if o.status not in ('CONFIRMED','PARTIALLY_PAID','PAID','PENDING') or o.currency_code<>'LKR' then raise exception 'Closed or unsupported sale cannot be corrected here';end if;
+ if o.status not in ('CONFIRMED','PARTIALLY_PAID','PAID') or o.currency_code<>'LKR' then raise exception 'Closed or unsupported sale cannot be corrected here';end if;
  perform 1 from public.order_items where order_id=o.id order by id for update;
  perform 1 from public.payments where order_id=o.id order by id for update;
  perform 1 from public.refunds where order_id=o.id or payment_id in(select id from public.payments where order_id=o.id) order by id for update;
